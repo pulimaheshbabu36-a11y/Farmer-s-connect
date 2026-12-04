@@ -1,0 +1,290 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { hashPassword } from './auth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const dataDir = path.join(rootDir, 'data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+export const dbPath = path.join(dataDir, 'farmers_connect.db');
+export const db = new DatabaseSync(dbPath);
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner')),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL UNIQUE,
+    email TEXT,
+    password_hash TEXT NOT NULL,
+    location_name TEXT,
+    latitude REAL,
+    longitude REAL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS shops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    shop_name TEXT NOT NULL,
+    contact_number TEXT NOT NULL,
+    whatsapp_number TEXT,
+    address TEXT NOT NULL,
+    city TEXT NOT NULL,
+    district TEXT,
+    pincode TEXT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    google_maps_url TEXT,
+    delivery_available INTEGER NOT NULL DEFAULT 0,
+    delivery_notes TEXT,
+    photos_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+    verified INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS barcode_catalog (
+    barcode TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    brand TEXT NOT NULL,
+    category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
+    net_weight TEXT NOT NULL,
+    mrp REAL NOT NULL,
+    description TEXT NOT NULL,
+    dosage TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    barcode TEXT,
+    name TEXT NOT NULL,
+    brand TEXT NOT NULL,
+    category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
+    net_weight TEXT NOT NULL,
+    price REAL NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    description TEXT,
+    dosage TEXT,
+    is_available INTEGER NOT NULL DEFAULT 1,
+    is_published INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS inquiries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+    contact_type TEXT NOT NULL DEFAULT 'inquiry',
+    message TEXT,
+    needs_delivery INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'new',
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_role TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`);
+
+export function logActivity(actorRole, actorName, action, details) {
+  db.prepare(
+    `INSERT INTO activity_logs (actor_role, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?)`
+  ).run(actorRole, actorName, action, details, new Date().toISOString());
+}
+
+export function seedDatabase() {
+  const catalogSeed = [
+    ['8901234567001', 'Neem Coated Urea (46% N)', 'IFFCO', 'fertilizers', '45 kg', 266.5, 'High-efficiency nitrogen fertilizer with neem coating for slow nutrient release and better crop uptake.', '50-100 kg per acre depending on crop stage'],
+    ['8901234567002', 'DAP (Di-Ammonium Phosphate 18-46-0)', 'Coromandel Gromor', 'fertilizers', '50 kg', 1350, 'Granular phosphatic fertilizer ideal for basal application to boost root growth and early vigor.', '50 kg per acre at sowing time'],
+    ['8901234567003', 'NPK 19:19:19 Water Soluble', 'Mahadhan', 'fertilizers', '1 kg', 145, '100% water-soluble balanced fertilizer for foliar spray and drip fertigation across vegetables and cereals.', '5 g per liter of water'],
+    ['8901234567004', 'Muriate of Potash (MOP 60% K2O)', 'IPL', 'fertilizers', '50 kg', 1700, 'Improves grain filling, fruit quality, disease resistance, and water regulation in crops.', '25-40 kg per acre'],
+    ['8901234567005', 'Roundup Glyphosate 41% SL', 'Bayer', 'pesticides', '1 L', 490, 'Broad-spectrum systemic herbicide/weedicide for effective control of annual and perennial weeds.', '8-10 ml per liter of water'],
+    ['8901234567006', 'Mancozeb 75% WP (Dithane M-45)', 'UPL', 'pesticides', '500 g', 280, 'Contact fungicide protecting paddy, chilli, tomato, and potato from leaf spot and blight diseases.', '2.5 g per liter of water'],
+    ['8901234567007', 'Bavistin Carbendazim 50% WP', 'Crystal Crop', 'pesticides', '250 g', 235, 'Systemic fungicide for seed treatment and foliar control of powdery mildew, anthracnose, and root rot.', '1-2 g per liter of water'],
+    ['8901234567008', 'Amistar Top Fungicide', 'Syngenta', 'pesticides', '200 ml', 620, 'Dual-action broad-spectrum fungicide for healthier foliage and higher yield quality.', '1 ml per liter of water'],
+    ['8901234567009', 'Confidor Imidacloprid 17.8% SL', 'Bayer', 'insecticides', '250 ml', 390, 'Systemic insecticide effective against sucking pests like aphids, jassids, thrips, and whiteflies.', '0.5 ml per liter of water'],
+    ['8901234567010', 'Coragen Chlorantraniliprole 18.5% SC', 'FMC', 'insecticides', '150 ml', 1650, 'Long-duration larvicide targeting stem borer, fruit borer, and bollworm in paddy, cotton, and vegetables.', '0.3 ml per liter of water'],
+    ['8901234567011', 'Chlorpyrifos 20% EC (Dursban)', 'Dow Agro', 'insecticides', '1 L', 440, 'Broad-spectrum contact and stomach insecticide for termites, soil pests, and leaf folders.', '2 ml per liter of water'],
+    ['8901234567012', 'Neemazal Azadirachtin 1% EC', 'EID Parry', 'insecticides', '500 ml', 520, 'Botanical organic insecticide safe for beneficial insects; disrupts pest feeding and reproduction.', '2-3 ml per liter of water'],
+  ];
+
+  const insertCatalog = db.prepare(`
+    INSERT OR IGNORE INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const row of catalogSeed) {
+    insertCatalog.run(...row);
+  }
+
+  // Default site settings
+  db.prepare(`INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)`).run('maintenance_mode', 'false');
+  db.prepare(`INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)`).run('announcement', 'Welcome to Farmer\'s Connect — Find verified fertilizers, pesticides, and insecticides near your farm.');
+
+  const userCount = db.prepare(`SELECT COUNT(*) AS cnt FROM users`).get().cnt;
+  if (userCount > 0) return;
+
+  const now = new Date().toISOString();
+  const demoPass = hashPassword('farmer123');
+  const ownerPass = hashPassword('shop123');
+
+  // Seed demo farmer
+  db.prepare(`
+    INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+  `).run('farmer', 'Ramesh Babu', '9876543210', 'ramesh@farm.in', demoPass, 'Mangalagiri, Guntur', 16.4307, 80.5683, now);
+
+  // Seed 3 demo shop owners & shops around Guntur / Vijayawada / Tenali
+  const shopOwners = [
+    {
+      name: 'Srinivas Rao',
+      phone: '9848011122',
+      email: 'srinivas@kisanagro.in',
+      shop_name: 'Sri Lakshmi Kisan Agro Kendra',
+      address: 'Main Bazaar Road, Near Rythu Depot, Mangalagiri',
+      city: 'Mangalagiri',
+      district: 'Guntur',
+      pincode: '522503',
+      lat: 16.4342,
+      lng: 80.5668,
+      delivery: 1,
+      delivery_notes: 'Free delivery within 10 km for orders above ₹2,000',
+      photos: ['/images/shop-demo-1.svg'],
+      products: [
+        { barcode: '8901234567001', price: 266, qty: 42 },
+        { barcode: '8901234567002', price: 1350, qty: 18 },
+        { barcode: '8901234567005', price: 475, qty: 15 },
+        { barcode: '8901234567009', price: 380, qty: 24 },
+        { barcode: '8901234567010', price: 1620, qty: 9 },
+      ],
+    },
+    {
+      name: 'Venkatesh Reddy',
+      phone: '9848022233',
+      email: 'venkatesh@greenharvest.in',
+      shop_name: 'Green Harvest Agri Inputs',
+      address: 'NH-16 Service Road, Pedakakani Cross',
+      city: 'Pedakakani',
+      district: 'Guntur',
+      pincode: '522509',
+      lat: 16.3489,
+      lng: 80.4912,
+      delivery: 1,
+      delivery_notes: 'Same-day tractor/van delivery up to 15 km',
+      photos: ['/images/shop-demo-2.svg'],
+      products: [
+        { barcode: '8901234567003', price: 140, qty: 60 },
+        { barcode: '8901234567004', price: 1690, qty: 12 },
+        { barcode: '8901234567006', price: 270, qty: 30 },
+        { barcode: '8901234567007', price: 230, qty: 20 },
+        { barcode: '8901234567011', price: 430, qty: 14 },
+      ],
+    },
+    {
+      name: 'Prakash Naidu',
+      phone: '9848033344',
+      email: 'prakash@annadata.in',
+      shop_name: 'Annadata Crop Care & Seeds',
+      address: 'Market Yard Gate 2, Tenali Road',
+      city: 'Tenali',
+      district: 'Guntur',
+      pincode: '522201',
+      lat: 16.2428,
+      lng: 80.6400,
+      delivery: 0,
+      delivery_notes: 'Shop pickup only (6:30 AM – 8:30 PM)',
+      photos: ['/images/shop-demo-3.svg'],
+      products: [
+        { barcode: '8901234567001', price: 266, qty: 25 },
+        { barcode: '8901234567008', price: 610, qty: 11 },
+        { barcode: '8901234567012', price: 510, qty: 19 },
+        { barcode: '8901234567009', price: 385, qty: 0, available: 0 },
+      ],
+    },
+  ];
+
+  const insertUser = db.prepare(`
+    INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
+    VALUES ('shop_owner', ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+  `);
+  const insertShop = db.prepare(`
+    INSERT INTO shops (owner_id, shop_name, contact_number, whatsapp_number, address, city, district, pincode, latitude, longitude, google_maps_url, delivery_available, delivery_notes, photos_json, status, verified, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?)
+  `);
+  const insertProduct = db.prepare(`
+    INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, is_available, is_published, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+  `);
+  const getCatalog = db.prepare(`SELECT * FROM barcode_catalog WHERE barcode = ?`);
+
+  for (const s of shopOwners) {
+    const userRes = insertUser.run(s.name, s.phone, s.email, ownerPass, `${s.city}, ${s.district}`, s.lat, s.lng, now);
+    const ownerId = Number(userRes.lastInsertRowid);
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}`;
+    const shopRes = insertShop.run(
+      ownerId,
+      s.shop_name,
+      s.phone,
+      s.phone,
+      s.address,
+      s.city,
+      s.district,
+      s.pincode,
+      s.lat,
+      s.lng,
+      mapsUrl,
+      s.delivery,
+      s.delivery_notes,
+      JSON.stringify(s.photos),
+      now,
+      now
+    );
+    const shopId = Number(shopRes.lastInsertRowid);
+
+    for (const p of s.products) {
+      const cat = getCatalog.get(p.barcode);
+      if (cat) {
+        insertProduct.run(
+          shopId,
+          cat.barcode,
+          cat.name,
+          cat.brand,
+          cat.category,
+          cat.net_weight,
+          p.price,
+          p.qty,
+          cat.description,
+          cat.dosage,
+          p.available ?? (p.qty > 0 ? 1 : 0),
+          now,
+          now
+        );
+      }
+    }
+  }
+
+  logActivity('system', 'System', 'seed_initialized', 'Seeded initial demo shops, farmer account, and 12 agricultural barcode catalog products.');
+}
+
+seedDatabase();

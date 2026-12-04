@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farmer's Connect — Private Admin Control Console</title>
+  <style>
+    :root {
+      --bg: #0b1410;
+      --panel: #13211b;
+      --panel-2: #192b23;
+      --border: #274235;
+      --text: #eef6f1;
+      --muted: #9eb8aa;
+      --accent: #22c55e;
+      --accent-dark: #15803d;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .hidden { display: none !important; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.15); }
+    .btn-primary { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
+    .btn-danger { background: rgba(239,68,68,0.16); border-color: var(--red); color: #fca5a5; }
+    .btn-warn { background: rgba(245,158,11,0.16); border-color: var(--amber); color: #fcd34d; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d1914;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at top, #173426 0%, #0b1410 65%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 430px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .brand-row img {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .badge-green { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
+    .badge-red { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }
+    .badge-amber { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
+    .badge-blue { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      background: #0f1b16;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 8px 15px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: var(--panel-2);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 24px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .stat-num { font-size: 28px; font-weight: 800; margin-top: 6px; color: #fff; }
+    .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .table-wrap { overflow-x: auto; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .err { color: #fca5a5; font-size: 13px; margin-top: 8px; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand-row">
+        <img src="/images/logo.jpg" alt="Farmer's Connect Logo" />
+        <div>
+          <span class="badge badge-green">Private Access Only</span>
+          <h2 style="margin: 4px 0 0; font-size: 20px;">Farmer's Connect Admin</h2>
+          <p style="margin: 2px 0 0; font-size: 12px; color: var(--muted);">Isolated Monitoring &amp; Control Server</p>
+        </div>
+      </div>
+      <form id="loginForm">
+        <div class="field">
+          <label>Admin Username / Email</label>
+          <input id="username" type="text" placeholder="admin@farmersconnect.local" required />
+        </div>
+        <div class="field">
+          <label>Admin Password</label>
+          <input id="password" type="password" placeholder="Enter admin password" required />
+        </div>
+        <div class="field">
+          <label>Secret Admin Access Key</label>
+          <input id="accessKey" type="password" placeholder="Enter secret access key" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; padding:11px;">Sign In to Control Console</button>
+        <div id="loginError" class="err hidden"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <img src="/images/logo.jpg" alt="Logo" style="width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid var(--accent);" />
+        <div>
+          <div style="font-weight:800; font-size:17px;">Farmer's Connect — Admin Control Center</div>
+          <div style="font-size:12px; color:var(--muted);">Private Monitoring Portal • Not exposed on public website</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="btn" onclick="refreshAll()">↻ Refresh Data</button>
+        <button class="btn btn-danger" onclick="logout()">Sign Out</button>
+      </div>
+    </header>
+
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview', this)">Overview &amp; Site Control</button>
+      <button class="tab-btn" data-tab="shops" onclick="switchTab('shops', this)">Shops (<span id="tabShopCount">0</span>)</button>
+      <button class="tab-btn" data-tab="products" onclick="switchTab('products', this)">Products (<span id="tabProdCount">0</span>)</button>
+      <button class="tab-btn" data-tab="users" onclick="switchTab('users', this)">Farmers &amp; Owners (<span id="tabUserCount">0</span>)</button>
+      <button class="tab-btn" data-tab="inquiries" onclick="switchTab('inquiries', this)">Farmer Inquiries</button>
+      <button class="tab-btn" data-tab="catalog" onclick="switchTab('catalog', this)">Barcode Catalog</button>
+    </nav>
+
+    <main class="container">
+      <!-- OVERVIEW -->
+      <section id="tab-overview">
+        <div class="grid-4" id="statsGrid"></div>
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Website Control &amp; Announcements</h3>
+            <div class="field">
+              <label>Public Website Status</label>
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <span id="maintBadge" class="badge badge-green">LIVE / ONLINE</span>
+                <button id="maintBtn" class="btn btn-warn" onclick="toggleMaintenance()">Enable Maintenance Mode</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Public Announcement Banner</label>
+              <textarea id="announcementInput" rows="3" placeholder="Message shown on the public website..."></textarea>
+            </div>
+            <button class="btn btn-primary" onclick="saveAnnouncement()">Save Announcement</button>
+            <div id="settingsMsg" style="margin-top:8px; font-size:12px; color:#86efac;"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Category Breakdown</h3>
+            <div id="categoryBreakdown"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Live Website Activity &amp; Audit Monitor</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr>
+              </thead>
+              <tbody id="logsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SHOPS -->
+      <section id="tab-shops" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Registered Agricultural Shops</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Shop</th><th>Owner &amp; Contact</th><th>Location &amp; Delivery</th><th>Products</th><th>Status</th><th>Controls</th></tr>
+              </thead>
+              <tbody id="shopsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRODUCTS -->
+      <section id="tab-products" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">All Listed Products Across Shops</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Product</th><th>Category</th><th>Shop</th><th>Net Weight &amp; Price</th><th>Qty &amp; Status</th><th>Controls</th></tr>
+              </thead>
+              <tbody id="productsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- USERS -->
+      <section id="tab-users" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Registered Farmers &amp; Shop Owners</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Role</th><th>Phone &amp; Email</th><th>Location / Shop</th><th>Status</th><th>Control</th></tr>
+              </thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- INQUIRIES -->
+      <section id="tab-inquiries" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Farmer → Shop Owner Contact &amp; Delivery Requests</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Farmer</th><th>Shop</th><th>Product</th><th>Type &amp; Delivery</th><th>Message</th></tr>
+              </thead>
+              <tbody id="inquiriesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- CATALOG -->
+      <section id="tab-catalog" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Add / Update Barcode Catalog Product</h3>
+            <form id="catalogForm">
+              <div class="field"><label>Barcode Number</label><input id="catBarcode" required placeholder="e.g., 8901234567099" /></div>
+              <div class="field"><label>Product Name</label><input id="catName" required placeholder="Product name" /></div>
+              <div class="field"><label>Brand / Company</label><input id="catBrand" required placeholder="Brand" /></div>
+              <div class="field">
+                <label>Category</label>
+                <select id="catCategory">
+                  <option value="fertilizers">Fertilizers</option>
+                  <option value="pesticides">Pesticides</option>
+                  <option value="insecticides">Insecticides</option>
+                </select>
+              </div>
+              <div class="field"><label>Net Weight</label><input id="catWeight" required placeholder="e.g., 1 L or 50 kg" /></div>
+              <div class="field"><label>MRP (₹)</label><input id="catMrp" type="number" step="0.01" required placeholder="450" /></div>
+              <div class="field"><label>Dosage</label><input id="catDosage" placeholder="e.g., 2 ml per liter" /></div>
+              <div class="field"><label>Description</label><textarea id="catDesc" rows="2" placeholder="Usage details"></textarea></div>
+              <button type="submit" class="btn btn-primary">Save to Master Barcode Catalog</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0;">Master Barcode Catalog</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Barcode</th><th>Product</th><th>Category</th><th>Weight / MRP</th><th></th></tr></thead>
+                <tbody id="catalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let adminToken = localStorage.getItem('fc_private_admin_token') || '';
+    let currentMaintenance = false;
+
+    async function api(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (adminToken) headers.Authorization = 'Bearer ' + adminToken;
+      const res = await fetch(path, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401 && path !== '/admin-api/login') {
+          logout();
+        }
+        throw new Error(data.error || 'Request failed');
+      }
+      return data;
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      try {
+        const data = await api('/admin-api/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+            accessKey: document.getElementById('accessKey').value,
+          }),
+        });
+        adminToken = data.token;
+        localStorage.setItem('fc_private_admin_token', adminToken);
+        showApp();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    function logout() {
+      adminToken = '';
+      localStorage.removeItem('fc_private_admin_token');
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('main > section').forEach((s) => s.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+    }
+
+    async function showApp() {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      try {
+        const [ov, shopsRes, prodsRes, usersRes, inqRes, catRes] = await Promise.all([
+          api('/admin-api/overview'),
+          api('/admin-api/shops'),
+          api('/admin-api/products'),
+          api('/admin-api/users'),
+          api('/admin-api/inquiries'),
+          api('/admin-api/catalog'),
+        ]);
+
+        const st = ov.stats;
+        document.getElementById('tabShopCount').textContent = st.shopsTotal;
+        document.getElementById('tabProdCount').textContent = st.productsTotal;
+        document.getElementById('tabUserCount').textContent = st.farmers + st.shopOwners;
+
+        document.getElementById('statsGrid').innerHTML = [
+          ['Registered Farmers', st.farmers],
+          ['Shop Owners / Active Shops', st.shopOwners + ' / ' + st.shopsActive],
+          ['Published Products', st.productsPublished + ' / ' + st.productsTotal],
+          ['Farmer Inquiries & Calls', st.inquiriesTotal],
+        ].map(([label, val]) => `<div class="card"><div class="stat-label">${label}</div><div class="stat-num">${val}</div></div>`).join('');
+
+        currentMaintenance = ov.settings.maintenance_mode;
+        const badge = document.getElementById('maintBadge');
+        const btn = document.getElementById('maintBtn');
+        badge.textContent = currentMaintenance ? 'MAINTENANCE MODE ON' : 'LIVE / ONLINE';
+        badge.className = 'badge ' + (currentMaintenance ? 'badge-red' : 'badge-green');
+        btn.textContent = currentMaintenance ? 'Bring Website Back Online' : 'Enable Maintenance Mode';
+        document.getElementById('announcementInput').value = ov.settings.announcement || '';
+
+        document.getElementById('categoryBreakdown').innerHTML = ov.categoryStats.length
+          ? ov.categoryStats.map((c) => `
+              <div style="display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--border);">
+                <span style="text-transform:capitalize; font-weight:600;">${c.category}</span>
+                <span>${c.count} listings • ${c.total_stock || 0} units in stock</span>
+              </div>
+            `).join('')
+          : '<p style="color:var(--muted);">No products listed yet.</p>';
+
+        document.getElementById('logsBody').innerHTML = ov.logs.map((l) => `
+          <tr>
+            <td style="white-space:nowrap; color:var(--muted);">${new Date(l.created_at).toLocaleString()}</td>
+            <td><span class="badge badge-blue">${l.actor_role}</span> ${esc(l.actor_name)}</td>
+            <td><strong>${esc(l.action)}</strong></td>
+            <td>${esc(l.details)}</td>
+          </tr>
+        `).join('');
+
+        document.getElementById('shopsBody').innerHTML = shopsRes.shops.map((s) => `
+          <tr>
+            <td><strong>${esc(s.shop_name)}</strong><br/><span style="color:var(--muted);">${esc(s.address)}</span></td>
+            <td>${esc(s.owner_name)}<br/>📞 ${esc(s.contact_number)}</td>
+            <td>${esc(s.city)}, ${esc(s.district || '')}<br/><span class="badge ${s.delivery_available ? 'badge-green' : 'badge-amber'}">${s.delivery_available ? 'Delivery Available' : 'Pickup Only'}</span></td>
+            <td>${s.published_count} published / ${s.product_count} total</td>
+            <td>
+              <span class="badge ${s.status === 'active' ? 'badge-green' : 'badge-red'}">${s.status}</span>
+              ${s.verified ? '<span class="badge badge-blue">Verified</span>' : ''}
+            </td>
+            <td class="row-actions">
+              <button class="btn btn-sm" onclick="toggleShopVerify(${s.id}, ${!s.verified})">${s.verified ? 'Unverify' : 'Verify'}</button>
+              <button class="btn btn-sm btn-warn" onclick="toggleShopStatus(${s.id}, '${s.status === 'active' ? 'suspended' : 'active'}')">${s.status === 'active' ? 'Suspend' : 'Activate'}</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteShop(${s.id})">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+
+        document.getElementById('productsBody').innerHTML = prodsRes.products.map((p) => `
+          <tr>
+            <td><strong>${esc(p.name)}</strong><br/><span style="color:var(--muted);">${esc(p.brand)} ${p.barcode ? '• ' + esc(p.barcode) : ''}</span></td>
+            <td><span class="badge badge-blue">${p.category}</span></td>
+            <td>${esc(p.shop_name)} (${esc(p.city)})</td>
+            <td>${esc(p.net_weight)} • ₹${p.price}</td>
+            <td>
+              Qty: <strong>${p.quantity}</strong><br/>
+              <span class="badge ${p.is_published ? 'badge-green' : 'badge-amber'}">${p.is_published ? 'Published' : 'Draft'}</span>
+              <span class="badge ${p.is_available ? 'badge-green' : 'badge-red'}">${p.is_available ? 'Available' : 'Out'}</span>
+            </td>
+            <td class="row-actions">
+              <button class="btn btn-sm" onclick="toggleProductPub(${p.id}, ${!p.is_published})">${p.is_published ? 'Unpublish' : 'Publish'}</button>
+              <button class="btn btn-sm btn-warn" onclick="toggleProductAvail(${p.id}, ${!p.is_available})">${p.is_available ? 'Mark Out' : 'Mark Avail'}</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id})">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+
+        document.getElementById('usersBody').innerHTML = usersRes.users.map((u) => `
+          <tr>
+            <td><strong>${esc(u.name)}</strong></td>
+            <td><span class="badge ${u.role === 'shop_owner' ? 'badge-blue' : 'badge-green'}">${u.role}</span></td>
+            <td>${esc(u.phone)}<br/><span style="color:var(--muted);">${esc(u.email || '-')}</span></td>
+            <td>${esc(u.location_name || '-')}${u.shop_name ? '<br/>🏪 ' + esc(u.shop_name) : ''}</td>
+            <td><span class="badge ${u.status === 'active' ? 'badge-green' : 'badge-red'}">${u.status}</span></td>
+            <td>
+              <button class="btn btn-sm ${u.status === 'active' ? 'btn-warn' : 'btn-primary'}" onclick="toggleUserStatus(${u.id}, '${u.status === 'active' ? 'suspended' : 'active'}')">
+                ${u.status === 'active' ? 'Suspend' : 'Activate'}
+              </button>
+            </td>
+          </tr>
+        `).join('');
+
+        document.getElementById('inquiriesBody').innerHTML = inqRes.inquiries.length
+          ? inqRes.inquiries.map((i) => `
+              <tr>
+                <td style="color:var(--muted);">${new Date(i.created_at).toLocaleString()}</td>
+                <td>${esc(i.farmer_name)} (${esc(i.farmer_phone)})</td>
+                <td>${esc(i.shop_name)}</td>
+                <td>${esc(i.product_name || 'General Inquiry')}</td>
+                <td><span class="badge badge-blue">${esc(i.contact_type)}</span> ${i.needs_delivery ? '<span class="badge badge-amber">Delivery Req</span>' : ''}</td>
+                <td>${esc(i.message || '')}</td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="6" style="color:var(--muted);">No farmer inquiries recorded yet.</td></tr>';
+
+        document.getElementById('catalogBody').innerHTML = catRes.items.map((c) => `
+          <tr>
+            <td><code>${esc(c.barcode)}</code></td>
+            <td><strong>${esc(c.name)}</strong><br/><span style="color:var(--muted);">${esc(c.brand)}</span></td>
+            <td>${c.category}</td>
+            <td>${esc(c.net_weight)} • ₹${c.mrp}</td>
+            <td><button class="btn btn-sm btn-danger" onclick="deleteCatalog('${esc(c.barcode)}')">✕</button></td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function toggleMaintenance() {
+      await api('/admin-api/settings', { method: 'PUT', body: JSON.stringify({ maintenance_mode: !currentMaintenance }) });
+      refreshAll();
+    }
+
+    async function saveAnnouncement() {
+      await api('/admin-api/settings', { method: 'PUT', body: JSON.stringify({ announcement: document.getElementById('announcementInput').value }) });
+      document.getElementById('settingsMsg').textContent = 'Announcement saved to live website.';
+      refreshAll();
+    }
+
+    async function toggleShopVerify(id, verified) { await api('/admin-api/shops/' + id, { method: 'PUT', body: JSON.stringify({ verified }) }); refreshAll(); }
+    async function toggleShopStatus(id, status) { await api('/admin-api/shops/' + id, { method: 'PUT', body: JSON.stringify({ status }) }); refreshAll(); }
+    async function deleteShop(id) { if (confirm('Delete this shop and all its products?')) { await api('/admin-api/shops/' + id, { method: 'DELETE' }); refreshAll(); } }
+    async function toggleProductPub(id, is_published) { await api('/admin-api/products/' + id, { method: 'PUT', body: JSON.stringify({ is_published }) }); refreshAll(); }
+    async function toggleProductAvail(id, is_available) { await api('/admin-api/products/' + id, { method: 'PUT', body: JSON.stringify({ is_available }) }); refreshAll(); }
+    async function deleteProduct(id) { if (confirm('Remove this product?')) { await api('/admin-api/products/' + id, { method: 'DELETE' }); refreshAll(); } }
+    async function toggleUserStatus(id, status) { await api('/admin-api/users/' + id + '/status', { method: 'PUT', body: JSON.stringify({ status }) }); refreshAll(); }
+    async function deleteCatalog(barcode) { await api('/admin-api/catalog/' + encodeURIComponent(barcode), { method: 'DELETE' }); refreshAll(); }
+
+    document.getElementById('catalogForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await api('/admin-api/catalog', {
+        method: 'POST',
+        body: JSON.stringify({
+          barcode: document.getElementById('catBarcode').value,
+          name: document.getElementById('catName').value,
+          brand: document.getElementById('catBrand').value,
+          category: document.getElementById('catCategory').value,
+          net_weight: document.getElementById('catWeight').value,
+          mrp: document.getElementById('catMrp').value,
+          dosage: document.getElementById('catDosage').value,
+          description: document.getElementById('catDesc').value,
+        }),
+      });
+      e.target.reset();
+      refreshAll();
+    });
+
+    if (adminToken) showApp();
+  </script>
+</body>
+</html>
