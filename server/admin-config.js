@@ -1,15 +1,22 @@
 import crypto from 'node:crypto';
 
 export const ADMIN_CREDENTIALS = {
-  username: process.env.FC_ADMIN_USER || 'admin@farmersconnect.local',
-  password: process.env.FC_ADMIN_PASSWORD || 'FC_Admin@2026!',
-  accessKey: process.env.FC_ADMIN_KEY || 'FC-MASTER-9X7K',
+  username: process.env.FC_ADMIN_USER || 'pulimaheshbabu77@gmail.com',
+  password: process.env.FC_ADMIN_PASSWORD || 'Mahesh@FC2026',
+  accessKey: process.env.FC_ADMIN_KEY || 'FC-9X7K-2026',
 };
 
+export function checkAdminCode(accessKey) {
+  return timingSafeEqualStr(String(accessKey || '').trim(), ADMIN_CREDENTIALS.accessKey);
+}
+
 export function checkAdminCredentials(username, password, accessKey) {
-  const uOk = timingSafeEqualStr(String(username || '').trim().toLowerCase(), ADMIN_CREDENTIALS.username.toLowerCase());
+  const uOk = timingSafeEqualStr(
+    String(username || '').trim().toLowerCase(),
+    ADMIN_CREDENTIALS.username.toLowerCase()
+  );
   const pOk = timingSafeEqualStr(String(password || ''), ADMIN_CREDENTIALS.password);
-  const kOk = timingSafeEqualStr(String(accessKey || '').trim(), ADMIN_CREDENTIALS.accessKey);
+  const kOk = checkAdminCode(accessKey);
   return uOk && pOk && kOk;
 }
 

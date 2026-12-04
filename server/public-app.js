@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { db, logActivity } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer } from './auth.js';
+import { createAdminRouter } from './admin-routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -66,6 +67,9 @@ export function createPublicApp() {
       announcement: settings.announcement || '',
     });
   });
+
+  // Private owner-only control API (unlisted in public UI; requires secret code + admin mail/password)
+  app.use('/api/private-control', createAdminRouter());
 
   // Check maintenance mode for non-status APIs
   app.use('/api', (req, res, next) => {

@@ -4,11 +4,25 @@ import { apiFetch, getToken, setToken } from './api';
 import AuthSection from './components/AuthSection';
 import FarmerDashboard from './components/FarmerDashboard';
 import ShopOwnerDashboard from './components/ShopOwnerDashboard';
+import PrivateAdminModal from './components/PrivateAdminModal';
+import AdminDashboard from './components/AdminDashboard';
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [siteStatus, setSiteStatus] = useState({ maintenance_mode: false, announcement: '' });
   const [checkingAuth, setCheckingAuth] = useState(true);
+
+  const [showAdminGate, setShowAdminGate] = useState(false);
+  const [adminSession, setAdminSession] = useState(() => {
+    const token = sessionStorage.getItem('fc_owner_admin_token') || '';
+    return token ? { token, user: null } : null;
+  });
+
+  function loadSiteStatus() {
+    apiFetch('/api/site-status')
+      .then((res) => setSiteStatus(res))
+      .catch(() => {});
+  }
 
   useEffect(() => {
     Promise.all([
@@ -20,11 +34,55 @@ export default function App() {
       else setToken('');
       setCheckingAuth(false);
     });
+
+    const savedAdminToken = sessionStorage.getItem('fc_owner_admin_token');
+    if (savedAdminToken) {
+      fetch('/api/private-control/me', {
+        headers: { Authorization: `Bearer ${savedAdminToken}` },
+      })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((d) => setAdminSession({ token: savedAdminToken, user: d.admin }))
+        .catch(() => {
+          sessionStorage.removeItem('fc_owner_admin_token');
+          setAdminSession(null);
+        });
+    }
+
+    if (window.location.hash === '#owner-access') {
+      setShowAdminGate(true);
+    }
+
+    const onKeyDown = (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setShowAdminGate(true);
+      }
+    };
+    const onHashChange = () => {
+      if (window.location.hash === '#owner-access') {
+        setShowAdminGate(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   function handleLogout() {
     setToken('');
     setUser(null);
+  }
+
+  function handleAdminLogout() {
+    sessionStorage.removeItem('fc_owner_admin_token');
+    setAdminSession(null);
+    if (window.location.hash === '#owner-access') {
+      history.replaceState(null, '', window.location.pathname);
+    }
   }
 
   return (
@@ -36,10 +94,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Public Navbar — NO Admin link or Admin option anywhere */}
+      {/* Public Navbar — Zero visible Admin links or buttons */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div
+            className="flex items-center gap-3 select-none"
+            onDoubleClick={() => setShowAdminGate(true)}
+          >
             <img
               src="/images/logo.jpg"
               alt="Farmer's Connect Logo"
@@ -55,7 +116,7 @@ export default function App() {
             </div>
           </div>
 
-          {user && (
+          {user && !adminSession && (
             <div className="flex items-center gap-3">
               <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
                 {user.role === 'shop_owner' ? (
@@ -82,7 +143,14 @@ export default function App() {
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
-        {siteStatus.maintenance_mode ? (
+        {adminSession ? (
+          <AdminDashboard
+            adminToken={adminSession.token}
+            adminUser={adminSession.user}
+            onLogout={handleAdminLogout}
+            onSiteSettingsChanged={loadSiteStatus}
+          />
+        ) : siteStatus.maintenance_mode ? (
           <div className="mx-auto max-w-lg rounded-3xl bg-white border border-amber-300 p-8 text-center shadow-md space-y-3">
             <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />
             <h2 className="text-xl font-extrabold text-stone-900">Website Temporarily Under Maintenance</h2>
@@ -104,6 +172,21 @@ export default function App() {
       <footer className="border-t border-stone-200 bg-white py-5 text-center text-xs text-stone-500">
         Farmer&apos;s Connect — Helping farmers discover quality fertilizers, pesticides, and insecticides at nearby local shops.
       </footer>
+
+      {showAdminGate && (
+        <PrivateAdminModal
+          onClose={() => {
+            setShowAdminGate(false);
+            if (window.location.hash === '#owner-access') {
+              history.replaceState(null, '', window.location.pathname);
+            }
+          }}
+          onAdminSuccess={(token, adminUser) => {
+            setShowAdminGate(false);
+            setAdminSession({ token, user: adminUser });
+          }}
+        />
+      )}
     </div>
   );
 }
