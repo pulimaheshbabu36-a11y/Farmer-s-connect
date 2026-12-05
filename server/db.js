@@ -3,8 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from './auth.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
+const rootDir = path.resolve(currentDir, '..');
+
+function isServerlessRuntime() {
+  return Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
 
 function getPgUrl() {
   return process.env.NETLIFY_DB_URL || process.env.NETLIFY_DATABASE_URL || process.env.DATABASE_URL || '';
@@ -38,8 +42,13 @@ async function getBackend() {
   }
 
   if (!sqliteDb) {
-    const { DatabaseSync } = await import('node:sqlite');
-    const dataDir = path.join(rootDir, 'data');
+    let DatabaseSync;
+    try {
+      ({ DatabaseSync } = await import('node:sqlite'));
+    } catch {
+      throw new Error('Neon DATABASE_URL is not configured in Netlify Environment Variables. Please add DATABASE_URL from neon.tech.');
+    }
+    const dataDir = isServerlessRuntime() ? '/tmp/fc-data' : path.join(rootDir, 'data');
     fs.mkdirSync(dataDir, { recursive: true });
     const dbPath = path.join(dataDir, 'farmers_connect.db');
     sqliteDb = new DatabaseSync(dbPath);

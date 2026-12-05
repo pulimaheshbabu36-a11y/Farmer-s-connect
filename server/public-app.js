@@ -6,8 +6,8 @@ import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db
 import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
+const rootDir = path.resolve(currentDir, '..');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 

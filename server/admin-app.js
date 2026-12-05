@@ -3,8 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdminRouter } from './admin-routes.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
+const rootDir = path.resolve(currentDir, '..');
 
 export function createAdminApp() {
   const app = express();
@@ -15,7 +15,7 @@ export function createAdminApp() {
   app.use('/admin-api', createAdminRouter());
 
   app.get(/.*/, (_req, res) => {
-    res.sendFile(path.join(__dirname, 'admin-console.html'));
+    res.sendFile(path.join(currentDir, 'admin-console.html'));
   });
 
   return app;
