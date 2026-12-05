@@ -1,7 +1,9 @@
 import express from 'express';
-import { db, logActivity } from './db.js';
+import { dbAll, dbGet, dbRun, logActivity } from './db.js';
 import { signToken, verifyToken, extractBearer } from './auth.js';
 import { checkAdminCode, checkAdminCredentials } from './admin-config.js';
+
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 export function requireAdmin(req, res, next) {
   const token = extractBearer(req);
@@ -16,215 +18,310 @@ export function requireAdmin(req, res, next) {
 export function createAdminRouter() {
   const router = express.Router();
 
-  router.post('/verify-code', (req, res) => {
-    const { accessKey } = req.body || {};
-    if (!checkAdminCode(accessKey)) {
-      return res.status(403).json({ error: 'Invalid secret access code.' });
-    }
-    res.json({ verified: true });
-  });
+  router.post(
+    '/verify-code',
+    wrap(async (req, res) => {
+      const { accessKey } = req.body || {};
+      if (!checkAdminCode(accessKey)) {
+        return res.status(403).json({ error: 'Invalid secret access code.' });
+      }
+      res.json({ verified: true });
+    })
+  );
 
-  router.post('/login', (req, res) => {
-    const { username, password, accessKey } = req.body || {};
-    if (!checkAdminCredentials(username, password, accessKey)) {
-      return res.status(401).json({ error: 'Invalid email ID, password, or secret code.' });
-    }
-    const token = signToken({ role: 'admin', username }, true);
-    logActivity('admin', username, 'admin_login', 'Admin signed in to control console.');
-    res.json({ token, admin: { username, role: 'admin' } });
-  });
+  router.post(
+    '/login',
+    wrap(async (req, res) => {
+      const { username, password, accessKey } = req.body || {};
+      if (!checkAdminCredentials(username, password, accessKey)) {
+        return res.status(401).json({ error: 'Invalid email ID, password, or secret code.' });
+      }
+      const token = signToken({ role: 'admin', username }, true);
+      await logActivity('admin', username, 'admin_login', 'Admin signed in to control console.');
+      res.json({ token, admin: { username, role: 'admin' } });
+    })
+  );
 
   router.get('/me', requireAdmin, (req, res) => {
     res.json({ admin: { username: req.admin.username, role: 'admin' } });
   });
 
-  router.get('/overview', requireAdmin, (_req, res) => {
-    const farmers = db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'farmer'`).get().cnt;
-    const shopOwners = db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'shop_owner'`).get().cnt;
-    const shopsTotal = db.prepare(`SELECT COUNT(*) AS cnt FROM shops`).get().cnt;
-    const shopsActive = db.prepare(`SELECT COUNT(*) AS cnt FROM shops WHERE status = 'active'`).get().cnt;
-    const productsTotal = db.prepare(`SELECT COUNT(*) AS cnt FROM products`).get().cnt;
-    const productsPublished = db.prepare(`SELECT COUNT(*) AS cnt FROM products WHERE is_published = 1`).get().cnt;
-    const inquiriesTotal = db.prepare(`SELECT COUNT(*) AS cnt FROM inquiries`).get().cnt;
-    const catalogTotal = db.prepare(`SELECT COUNT(*) AS cnt FROM barcode_catalog`).get().cnt;
+  router.get(
+    '/overview',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const [
+        farmersRow,
+        shopOwnersRow,
+        shopsTotalRow,
+        shopsActiveRow,
+        productsTotalRow,
+        productsPublishedRow,
+        inquiriesTotalRow,
+        catalogTotalRow,
+        categoryStats,
+        settingsRows,
+        logs,
+      ] = await Promise.all([
+        dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'farmer'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'shop_owner'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM shops`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM shops WHERE status = 'active'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM products`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM products WHERE is_published = 1`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM inquiries`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM barcode_catalog`),
+        dbAll(`SELECT category, COUNT(*) AS count, SUM(quantity) AS total_stock FROM products GROUP BY category`),
+        dbAll(`SELECT key, value FROM site_settings`),
+        dbAll(`SELECT * FROM activity_logs ORDER BY id DESC LIMIT 40`),
+      ]);
 
-    const categoryStats = db.prepare(`
-      SELECT category, COUNT(*) AS count, SUM(quantity) AS total_stock
-      FROM products GROUP BY category
-    `).all();
+      const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
 
-    const settingsRows = db.prepare(`SELECT key, value FROM site_settings`).all();
-    const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
-    const logs = db.prepare(`SELECT * FROM activity_logs ORDER BY id DESC LIMIT 40`).all();
+      res.json({
+        stats: {
+          farmers: Number(farmersRow?.cnt || 0),
+          shopOwners: Number(shopOwnersRow?.cnt || 0),
+          shopsTotal: Number(shopsTotalRow?.cnt || 0),
+          shopsActive: Number(shopsActiveRow?.cnt || 0),
+          productsTotal: Number(productsTotalRow?.cnt || 0),
+          productsPublished: Number(productsPublishedRow?.cnt || 0),
+          inquiriesTotal: Number(inquiriesTotalRow?.cnt || 0),
+          catalogTotal: Number(catalogTotalRow?.cnt || 0),
+        },
+        categoryStats: categoryStats.map((c) => ({
+          ...c,
+          count: Number(c.count || 0),
+          total_stock: Number(c.total_stock || 0),
+        })),
+        settings: {
+          maintenance_mode: settings.maintenance_mode === 'true',
+          announcement: settings.announcement || '',
+        },
+        logs,
+      });
+    })
+  );
 
-    res.json({
-      stats: {
-        farmers,
-        shopOwners,
-        shopsTotal,
-        shopsActive,
-        productsTotal,
-        productsPublished,
-        inquiriesTotal,
-        catalogTotal,
-      },
-      categoryStats,
-      settings: {
-        maintenance_mode: settings.maintenance_mode === 'true',
-        announcement: settings.announcement || '',
-      },
-      logs,
-    });
-  });
+  router.put(
+    '/settings',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { maintenance_mode, announcement } = req.body || {};
+      if (maintenance_mode !== undefined) {
+        await dbRun(
+          `INSERT INTO site_settings (key, value) VALUES ('maintenance_mode', ?)
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+          [maintenance_mode ? 'true' : 'false']
+        );
+        await logActivity('admin', 'Administrator', 'maintenance_toggled', `Maintenance mode set to ${maintenance_mode ? 'ON' : 'OFF'}`);
+      }
+      if (announcement !== undefined) {
+        await dbRun(
+          `INSERT INTO site_settings (key, value) VALUES ('announcement', ?)
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+          [String(announcement || '').trim()]
+        );
+        await logActivity('admin', 'Administrator', 'announcement_updated', 'Updated public website announcement banner.');
+      }
+      res.json({ ok: true });
+    })
+  );
 
-  router.put('/settings', requireAdmin, (req, res) => {
-    const { maintenance_mode, announcement } = req.body || {};
-    if (maintenance_mode !== undefined) {
-      db.prepare(`INSERT OR REPLACE INTO site_settings (key, value) VALUES ('maintenance_mode', ?)`).run(
-        maintenance_mode ? 'true' : 'false'
+  router.get(
+    '/users',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const users = await dbAll(`
+        SELECT u.id, u.role, u.name, u.phone, u.email, u.location_name, u.status, u.created_at,
+               s.shop_name, s.id AS shop_id
+        FROM users u
+        LEFT JOIN shops s ON s.owner_id = u.id
+        ORDER BY u.id DESC
+      `);
+      res.json({ users });
+    })
+  );
+
+  router.put(
+    '/users/:id/status',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
+      const user = await dbGet(`SELECT id, name, role FROM users WHERE id = ?`, [Number(req.params.id)]);
+      if (!user) return res.status(404).json({ error: 'User not found.' });
+      await dbRun(`UPDATE users SET status = ? WHERE id = ?`, [status, user.id]);
+      await logActivity('admin', 'Administrator', 'user_status_changed', `Set ${user.role} "${user.name}" status to ${status}`);
+      res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/shops',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const rows = await dbAll(`
+        SELECT s.*, u.name AS owner_name, u.phone AS owner_phone, u.status AS owner_status,
+               (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id) AS product_count,
+               (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id AND p.is_published = 1) AS published_count
+        FROM shops s
+        JOIN users u ON u.id = s.owner_id
+        ORDER BY s.id DESC
+      `);
+      const shops = rows.map((s) => ({
+        ...s,
+        product_count: Number(s.product_count || 0),
+        published_count: Number(s.published_count || 0),
+        photos: JSON.parse(s.photos_json || '[]'),
+      }));
+      res.json({ shops });
+    })
+  );
+
+  router.put(
+    '/shops/:id',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const shop = await dbGet(`SELECT * FROM shops WHERE id = ?`, [Number(req.params.id)]);
+      if (!shop) return res.status(404).json({ error: 'Shop not found.' });
+      const nextStatus = req.body?.status ? (req.body.status === 'suspended' ? 'suspended' : 'active') : shop.status;
+      const nextVerified = req.body?.verified !== undefined ? (req.body.verified ? 1 : 0) : shop.verified;
+      await dbRun(`UPDATE shops SET status = ?, verified = ?, updated_at = ? WHERE id = ?`, [
+        nextStatus,
+        nextVerified,
+        new Date().toISOString(),
+        shop.id,
+      ]);
+      await logActivity('admin', 'Administrator', 'shop_moderated', `Updated "${shop.shop_name}" (status=${nextStatus}, verified=${nextVerified})`);
+      res.json({ ok: true });
+    })
+  );
+
+  router.delete(
+    '/shops/:id',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const shop = await dbGet(`SELECT id, shop_name FROM shops WHERE id = ?`, [Number(req.params.id)]);
+      if (!shop) return res.status(404).json({ error: 'Shop not found.' });
+      await dbRun(`DELETE FROM shops WHERE id = ?`, [shop.id]);
+      await logActivity('admin', 'Administrator', 'shop_deleted', `Removed shop "${shop.shop_name}"`);
+      res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/products',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const products = await dbAll(`
+        SELECT p.*, s.shop_name, s.city
+        FROM products p
+        JOIN shops s ON s.id = p.shop_id
+        ORDER BY p.id DESC
+      `);
+      res.json({ products });
+    })
+  );
+
+  router.put(
+    '/products/:id',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const prod = await dbGet(`SELECT * FROM products WHERE id = ?`, [Number(req.params.id)]);
+      if (!prod) return res.status(404).json({ error: 'Product not found.' });
+      const isAvail = req.body?.is_available !== undefined ? (req.body.is_available ? 1 : 0) : prod.is_available;
+      const isPub = req.body?.is_published !== undefined ? (req.body.is_published ? 1 : 0) : prod.is_published;
+      await dbRun(`UPDATE products SET is_available = ?, is_published = ?, updated_at = ? WHERE id = ?`, [
+        isAvail,
+        isPub,
+        new Date().toISOString(),
+        prod.id,
+      ]);
+      await logActivity('admin', 'Administrator', 'product_moderated', `Updated product "${prod.name}" (published=${isPub}, available=${isAvail})`);
+      res.json({ ok: true });
+    })
+  );
+
+  router.delete(
+    '/products/:id',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const prod = await dbGet(`SELECT id, name FROM products WHERE id = ?`, [Number(req.params.id)]);
+      if (!prod) return res.status(404).json({ error: 'Product not found.' });
+      await dbRun(`DELETE FROM products WHERE id = ?`, [prod.id]);
+      await logActivity('admin', 'Administrator', 'product_deleted', `Deleted product "${prod.name}"`);
+      res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/inquiries',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const inquiries = await dbAll(`
+        SELECT i.*, f.name AS farmer_name, f.phone AS farmer_phone, s.shop_name, p.name AS product_name
+        FROM inquiries i
+        JOIN users f ON f.id = i.farmer_id
+        JOIN shops s ON s.id = i.shop_id
+        LEFT JOIN products p ON p.id = i.product_id
+        ORDER BY i.id DESC
+      `);
+      res.json({ inquiries });
+    })
+  );
+
+  router.get(
+    '/catalog',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const items = await dbAll(`SELECT * FROM barcode_catalog ORDER BY category, name`);
+      res.json({ items });
+    })
+  );
+
+  router.post(
+    '/catalog',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { barcode, name, brand, category, net_weight, mrp, description, dosage } = req.body || {};
+      if (!barcode || !name || !brand || !['fertilizers', 'pesticides', 'insecticides'].includes(category) || !net_weight) {
+        return res.status(400).json({ error: 'Barcode, name, brand, category, and net weight are required.' });
+      }
+      await dbRun(
+        `INSERT INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (barcode) DO UPDATE SET
+           name = EXCLUDED.name,
+           brand = EXCLUDED.brand,
+           category = EXCLUDED.category,
+           net_weight = EXCLUDED.net_weight,
+           mrp = EXCLUDED.mrp,
+           description = EXCLUDED.description,
+           dosage = EXCLUDED.dosage`,
+        [
+          String(barcode).trim(),
+          String(name).trim(),
+          String(brand).trim(),
+          category,
+          String(net_weight).trim(),
+          Number(mrp) || 0,
+          String(description || '').trim(),
+          String(dosage || '').trim(),
+        ]
       );
-      logActivity('admin', 'Administrator', 'maintenance_toggled', `Maintenance mode set to ${maintenance_mode ? 'ON' : 'OFF'}`);
-    }
-    if (announcement !== undefined) {
-      db.prepare(`INSERT OR REPLACE INTO site_settings (key, value) VALUES ('announcement', ?)`).run(
-        String(announcement || '').trim()
-      );
-      logActivity('admin', 'Administrator', 'announcement_updated', 'Updated public website announcement banner.');
-    }
-    res.json({ ok: true });
-  });
+      await logActivity('admin', 'Administrator', 'catalog_updated', `Saved barcode ${barcode} (${name}) in master catalog.`);
+      res.json({ ok: true });
+    })
+  );
 
-  router.get('/users', requireAdmin, (_req, res) => {
-    const users = db.prepare(`
-      SELECT u.id, u.role, u.name, u.phone, u.email, u.location_name, u.status, u.created_at,
-             s.shop_name, s.id AS shop_id
-      FROM users u
-      LEFT JOIN shops s ON s.owner_id = u.id
-      ORDER BY u.id DESC
-    `).all();
-    res.json({ users });
-  });
-
-  router.put('/users/:id/status', requireAdmin, (req, res) => {
-    const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
-    const user = db.prepare(`SELECT id, name, role FROM users WHERE id = ?`).get(Number(req.params.id));
-    if (!user) return res.status(404).json({ error: 'User not found.' });
-    db.prepare(`UPDATE users SET status = ? WHERE id = ?`).run(status, user.id);
-    logActivity('admin', 'Administrator', 'user_status_changed', `Set ${user.role} "${user.name}" status to ${status}`);
-    res.json({ ok: true });
-  });
-
-  router.get('/shops', requireAdmin, (_req, res) => {
-    const shops = db.prepare(`
-      SELECT s.*, u.name AS owner_name, u.phone AS owner_phone, u.status AS owner_status,
-             (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id) AS product_count,
-             (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id AND p.is_published = 1) AS published_count
-      FROM shops s
-      JOIN users u ON u.id = s.owner_id
-      ORDER BY s.id DESC
-    `).all().map((s) => ({ ...s, photos: JSON.parse(s.photos_json || '[]') }));
-    res.json({ shops });
-  });
-
-  router.put('/shops/:id', requireAdmin, (req, res) => {
-    const shop = db.prepare(`SELECT * FROM shops WHERE id = ?`).get(Number(req.params.id));
-    if (!shop) return res.status(404).json({ error: 'Shop not found.' });
-    const nextStatus = req.body?.status ? (req.body.status === 'suspended' ? 'suspended' : 'active') : shop.status;
-    const nextVerified = req.body?.verified !== undefined ? (req.body.verified ? 1 : 0) : shop.verified;
-    db.prepare(`UPDATE shops SET status = ?, verified = ?, updated_at = ? WHERE id = ?`).run(
-      nextStatus,
-      nextVerified,
-      new Date().toISOString(),
-      shop.id
-    );
-    logActivity('admin', 'Administrator', 'shop_moderated', `Updated "${shop.shop_name}" (status=${nextStatus}, verified=${nextVerified})`);
-    res.json({ ok: true });
-  });
-
-  router.delete('/shops/:id', requireAdmin, (req, res) => {
-    const shop = db.prepare(`SELECT id, shop_name FROM shops WHERE id = ?`).get(Number(req.params.id));
-    if (!shop) return res.status(404).json({ error: 'Shop not found.' });
-    db.prepare(`DELETE FROM shops WHERE id = ?`).run(shop.id);
-    logActivity('admin', 'Administrator', 'shop_deleted', `Removed shop "${shop.shop_name}"`);
-    res.json({ ok: true });
-  });
-
-  router.get('/products', requireAdmin, (_req, res) => {
-    const products = db.prepare(`
-      SELECT p.*, s.shop_name, s.city
-      FROM products p
-      JOIN shops s ON s.id = p.shop_id
-      ORDER BY p.id DESC
-    `).all();
-    res.json({ products });
-  });
-
-  router.put('/products/:id', requireAdmin, (req, res) => {
-    const prod = db.prepare(`SELECT * FROM products WHERE id = ?`).get(Number(req.params.id));
-    if (!prod) return res.status(404).json({ error: 'Product not found.' });
-    const isAvail = req.body?.is_available !== undefined ? (req.body.is_available ? 1 : 0) : prod.is_available;
-    const isPub = req.body?.is_published !== undefined ? (req.body.is_published ? 1 : 0) : prod.is_published;
-    db.prepare(`UPDATE products SET is_available = ?, is_published = ?, updated_at = ? WHERE id = ?`).run(
-      isAvail,
-      isPub,
-      new Date().toISOString(),
-      prod.id
-    );
-    logActivity('admin', 'Administrator', 'product_moderated', `Updated product "${prod.name}" (published=${isPub}, available=${isAvail})`);
-    res.json({ ok: true });
-  });
-
-  router.delete('/products/:id', requireAdmin, (req, res) => {
-    const prod = db.prepare(`SELECT id, name FROM products WHERE id = ?`).get(Number(req.params.id));
-    if (!prod) return res.status(404).json({ error: 'Product not found.' });
-    db.prepare(`DELETE FROM products WHERE id = ?`).run(prod.id);
-    logActivity('admin', 'Administrator', 'product_deleted', `Deleted product "${prod.name}"`);
-    res.json({ ok: true });
-  });
-
-  router.get('/inquiries', requireAdmin, (_req, res) => {
-    const inquiries = db.prepare(`
-      SELECT i.*, f.name AS farmer_name, f.phone AS farmer_phone, s.shop_name, p.name AS product_name
-      FROM inquiries i
-      JOIN users f ON f.id = i.farmer_id
-      JOIN shops s ON s.id = i.shop_id
-      LEFT JOIN products p ON p.id = i.product_id
-      ORDER BY i.id DESC
-    `).all();
-    res.json({ inquiries });
-  });
-
-  router.get('/catalog', requireAdmin, (_req, res) => {
-    const items = db.prepare(`SELECT * FROM barcode_catalog ORDER BY category, name`).all();
-    res.json({ items });
-  });
-
-  router.post('/catalog', requireAdmin, (req, res) => {
-    const { barcode, name, brand, category, net_weight, mrp, description, dosage } = req.body || {};
-    if (!barcode || !name || !brand || !['fertilizers', 'pesticides', 'insecticides'].includes(category) || !net_weight) {
-      return res.status(400).json({ error: 'Barcode, name, brand, category, and net weight are required.' });
-    }
-    db.prepare(`
-      INSERT OR REPLACE INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      String(barcode).trim(),
-      String(name).trim(),
-      String(brand).trim(),
-      category,
-      String(net_weight).trim(),
-      Number(mrp) || 0,
-      String(description || '').trim(),
-      String(dosage || '').trim()
-    );
-    logActivity('admin', 'Administrator', 'catalog_updated', `Saved barcode ${barcode} (${name}) in master catalog.`);
-    res.json({ ok: true });
-  });
-
-  router.delete('/catalog/:barcode', requireAdmin, (req, res) => {
-    db.prepare(`DELETE FROM barcode_catalog WHERE barcode = ?`).run(String(req.params.barcode));
-    res.json({ ok: true });
-  });
+  router.delete(
+    '/catalog/:barcode',
+    requireAdmin,
+    wrap(async (req, res) => {
+      await dbRun(`DELETE FROM barcode_catalog WHERE barcode = ?`, [String(req.params.barcode)]);
+      res.json({ ok: true });
+    })
+  );
 
   return router;
 }

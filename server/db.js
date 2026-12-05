@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,115 +5,228 @@ import { hashPassword } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const dataDir = path.join(rootDir, 'data');
-fs.mkdirSync(dataDir, { recursive: true });
 
-export const dbPath = path.join(dataDir, 'farmers_connect.db');
-export const db = new DatabaseSync(dbPath);
-
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner')),
-    name TEXT NOT NULL,
-    phone TEXT NOT NULL UNIQUE,
-    email TEXT,
-    password_hash TEXT NOT NULL,
-    location_name TEXT,
-    latitude REAL,
-    longitude REAL,
-    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS shops (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    owner_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    shop_name TEXT NOT NULL,
-    contact_number TEXT NOT NULL,
-    whatsapp_number TEXT,
-    address TEXT NOT NULL,
-    city TEXT NOT NULL,
-    district TEXT,
-    pincode TEXT,
-    latitude REAL NOT NULL,
-    longitude REAL NOT NULL,
-    google_maps_url TEXT,
-    delivery_available INTEGER NOT NULL DEFAULT 0,
-    delivery_notes TEXT,
-    photos_json TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
-    verified INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS barcode_catalog (
-    barcode TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    brand TEXT NOT NULL,
-    category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
-    net_weight TEXT NOT NULL,
-    mrp REAL NOT NULL,
-    description TEXT NOT NULL,
-    dosage TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS products (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    barcode TEXT,
-    name TEXT NOT NULL,
-    brand TEXT NOT NULL,
-    category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
-    net_weight TEXT NOT NULL,
-    price REAL NOT NULL,
-    quantity INTEGER NOT NULL DEFAULT 1,
-    description TEXT,
-    dosage TEXT,
-    is_available INTEGER NOT NULL DEFAULT 1,
-    is_published INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS inquiries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
-    contact_type TEXT NOT NULL DEFAULT 'inquiry',
-    message TEXT,
-    needs_delivery INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'new',
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS activity_logs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_role TEXT NOT NULL,
-    actor_name TEXT NOT NULL,
-    action TEXT NOT NULL,
-    details TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS site_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-  );
-`);
-
-export function logActivity(actorRole, actorName, action, details) {
-  db.prepare(
-    `INSERT INTO activity_logs (actor_role, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?)`
-  ).run(actorRole, actorName, action, details, new Date().toISOString());
+function getPgUrl() {
+  return process.env.NETLIFY_DB_URL || process.env.NETLIFY_DATABASE_URL || process.env.DATABASE_URL || '';
 }
 
-export function seedDatabase() {
+export function isPostgresMode() {
+  return Boolean(getPgUrl());
+}
+
+function toPgSql(sql) {
+  let idx = 0;
+  return sql.replace(/\?/g, () => `$${++idx}`);
+}
+
+let pgPool = null;
+let sqliteDb = null;
+let initPromise = null;
+
+async function getBackend() {
+  const pgUrl = getPgUrl();
+  if (pgUrl) {
+    if (!pgPool) {
+      const { Pool, neonConfig } = await import('@neondatabase/serverless');
+      if (!globalThis.WebSocket) {
+        const { default: ws } = await import('ws');
+        neonConfig.webSocketConstructor = ws;
+      }
+      pgPool = new Pool({ connectionString: pgUrl });
+    }
+    return { type: 'pg', pool: pgPool };
+  }
+
+  if (!sqliteDb) {
+    const { DatabaseSync } = await import('node:sqlite');
+    const dataDir = path.join(rootDir, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, 'farmers_connect.db');
+    sqliteDb = new DatabaseSync(dbPath);
+    sqliteDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  }
+  return { type: 'sqlite', db: sqliteDb };
+}
+
+export async function dbGet(sql, params = []) {
+  await ensureReady();
+  return rawGet(sql, params);
+}
+
+export async function dbAll(sql, params = []) {
+  await ensureReady();
+  return rawAll(sql, params);
+}
+
+export async function dbRun(sql, params = []) {
+  await ensureReady();
+  return rawRun(sql, params);
+}
+
+export async function dbInsert(sql, params = []) {
+  await ensureReady();
+  return rawInsert(sql, params);
+}
+
+async function rawGet(sql, params = []) {
+  const backend = await getBackend();
+  if (backend.type === 'pg') {
+    const res = await backend.pool.query(toPgSql(sql), params);
+    return res.rows[0] || null;
+  }
+  return backend.db.prepare(sql).get(...params) || null;
+}
+
+async function rawAll(sql, params = []) {
+  const backend = await getBackend();
+  if (backend.type === 'pg') {
+    const res = await backend.pool.query(toPgSql(sql), params);
+    return res.rows;
+  }
+  return backend.db.prepare(sql).all(...params);
+}
+
+async function rawRun(sql, params = []) {
+  const backend = await getBackend();
+  if (backend.type === 'pg') {
+    const res = await backend.pool.query(toPgSql(sql), params);
+    return { changes: res.rowCount || 0 };
+  }
+  const info = backend.db.prepare(sql).run(...params);
+  return { changes: Number(info.changes || 0) };
+}
+
+async function rawInsert(sql, params = []) {
+  const finalSql = /\bRETURNING\b/i.test(sql) ? sql : `${sql} RETURNING id`;
+  const backend = await getBackend();
+  if (backend.type === 'pg') {
+    const res = await backend.pool.query(toPgSql(finalSql), params);
+    return Number(res.rows[0]?.id);
+  }
+  const row = backend.db.prepare(finalSql).get(...params);
+  return Number(row?.id);
+}
+
+async function rawExec(sql) {
+  const backend = await getBackend();
+  if (backend.type === 'pg') {
+    await backend.pool.query(sql);
+  } else {
+    backend.db.exec(sql);
+  }
+}
+
+export async function logActivity(actorRole, actorName, action, details) {
+  await dbRun(
+    `INSERT INTO activity_logs (actor_role, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?)`,
+    [actorRole, actorName, action, details, new Date().toISOString()]
+  );
+}
+
+async function initializeSchemaAndSeed() {
+  const backend = await getBackend();
+  const idCol = backend.type === 'pg' ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+
+  await rawExec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id ${idCol},
+      role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner')),
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL UNIQUE,
+      email TEXT,
+      password_hash TEXT NOT NULL,
+      location_name TEXT,
+      latitude DOUBLE PRECISION,
+      longitude DOUBLE PRECISION,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shops (
+      id ${idCol},
+      owner_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      shop_name TEXT NOT NULL,
+      contact_number TEXT NOT NULL,
+      whatsapp_number TEXT,
+      address TEXT NOT NULL,
+      city TEXT NOT NULL,
+      district TEXT,
+      pincode TEXT,
+      latitude DOUBLE PRECISION NOT NULL,
+      longitude DOUBLE PRECISION NOT NULL,
+      google_maps_url TEXT,
+      delivery_available INTEGER NOT NULL DEFAULT 0,
+      delivery_notes TEXT,
+      photos_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+      verified INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS barcode_catalog (
+      barcode TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
+      net_weight TEXT NOT NULL,
+      mrp DOUBLE PRECISION NOT NULL,
+      description TEXT NOT NULL,
+      dosage TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS products (
+      id ${idCol},
+      shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+      barcode TEXT,
+      name TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      category TEXT NOT NULL CHECK(category IN ('fertilizers', 'pesticides', 'insecticides')),
+      net_weight TEXT NOT NULL,
+      price DOUBLE PRECISION NOT NULL,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      description TEXT,
+      dosage TEXT,
+      is_available INTEGER NOT NULL DEFAULT 1,
+      is_published INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inquiries (
+      id ${idCol},
+      farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      contact_type TEXT NOT NULL DEFAULT 'inquiry',
+      message TEXT,
+      needs_delivery INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id ${idCol},
+      actor_role TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      details TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shop_photos (
+      id ${idCol},
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   const catalogSeed = [
     ['8901234567001', 'Neem Coated Urea (46% N)', 'IFFCO', 'fertilizers', '45 kg', 266.5, 'High-efficiency nitrogen fertilizer with neem coating for slow nutrient release and better crop uptake.', '50-100 kg per acre depending on crop stage'],
     ['8901234567002', 'DAP (Di-Ammonium Phosphate 18-46-0)', 'Coromandel Gromor', 'fertilizers', '50 kg', 1350, 'Granular phosphatic fertilizer ideal for basal application to boost root growth and early vigor.', '50 kg per acre at sowing time'],
@@ -130,32 +242,37 @@ export function seedDatabase() {
     ['8901234567012', 'Neemazal Azadirachtin 1% EC', 'EID Parry', 'insecticides', '500 ml', 520, 'Botanical organic insecticide safe for beneficial insects; disrupts pest feeding and reproduction.', '2-3 ml per liter of water'],
   ];
 
-  const insertCatalog = db.prepare(`
-    INSERT OR IGNORE INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
   for (const row of catalogSeed) {
-    insertCatalog.run(...row);
+    await rawRun(
+      `INSERT INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (barcode) DO NOTHING`,
+      row
+    );
   }
 
-  // Default site settings
-  db.prepare(`INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)`).run('maintenance_mode', 'false');
-  db.prepare(`INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)`).run('announcement', 'Welcome to Farmer\'s Connect — Find verified fertilizers, pesticides, and insecticides near your farm.');
+  await rawRun(
+    `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+    ['maintenance_mode', 'false']
+  );
+  await rawRun(
+    `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+    ['announcement', "Welcome to Farmer's Connect — Find verified fertilizers, pesticides, and insecticides near your farm."]
+  );
 
-  const userCount = db.prepare(`SELECT COUNT(*) AS cnt FROM users`).get().cnt;
-  if (userCount > 0) return;
+  const countRow = await rawGet(`SELECT COUNT(*) AS cnt FROM users`);
+  if (Number(countRow?.cnt || 0) > 0) return;
 
   const now = new Date().toISOString();
   const demoPass = hashPassword('farmer123');
   const ownerPass = hashPassword('shop123');
 
-  // Seed demo farmer
-  db.prepare(`
-    INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-  `).run('farmer', 'Ramesh Babu', '9876543210', 'ramesh@farm.in', demoPass, 'Mangalagiri, Guntur', 16.4307, 80.5683, now);
+  await rawInsert(
+    `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+    ['farmer', 'Ramesh Babu', '9876543210', 'ramesh@farm.in', demoPass, 'Mangalagiri, Guntur', 16.4307, 80.5683, now]
+  );
 
-  // Seed 3 demo shop owners & shops around Guntur / Vijayawada / Tenali
   const shopOwners = [
     {
       name: 'Srinivas Rao',
@@ -224,67 +341,74 @@ export function seedDatabase() {
     },
   ];
 
-  const insertUser = db.prepare(`
-    INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
-    VALUES ('shop_owner', ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-  `);
-  const insertShop = db.prepare(`
-    INSERT INTO shops (owner_id, shop_name, contact_number, whatsapp_number, address, city, district, pincode, latitude, longitude, google_maps_url, delivery_available, delivery_notes, photos_json, status, verified, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?)
-  `);
-  const insertProduct = db.prepare(`
-    INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, is_available, is_published, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-  `);
-  const getCatalog = db.prepare(`SELECT * FROM barcode_catalog WHERE barcode = ?`);
-
   for (const s of shopOwners) {
-    const userRes = insertUser.run(s.name, s.phone, s.email, ownerPass, `${s.city}, ${s.district}`, s.lat, s.lng, now);
-    const ownerId = Number(userRes.lastInsertRowid);
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}`;
-    const shopRes = insertShop.run(
-      ownerId,
-      s.shop_name,
-      s.phone,
-      s.phone,
-      s.address,
-      s.city,
-      s.district,
-      s.pincode,
-      s.lat,
-      s.lng,
-      mapsUrl,
-      s.delivery,
-      s.delivery_notes,
-      JSON.stringify(s.photos),
-      now,
-      now
+    const ownerId = await rawInsert(
+      `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
+       VALUES ('shop_owner', ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+      [s.name, s.phone, s.email, ownerPass, `${s.city}, ${s.district}`, s.lat, s.lng, now]
     );
-    const shopId = Number(shopRes.lastInsertRowid);
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}`;
+    const shopId = await rawInsert(
+      `INSERT INTO shops (owner_id, shop_name, contact_number, whatsapp_number, address, city, district, pincode, latitude, longitude, google_maps_url, delivery_available, delivery_notes, photos_json, status, verified, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?) RETURNING id`,
+      [
+        ownerId,
+        s.shop_name,
+        s.phone,
+        s.phone,
+        s.address,
+        s.city,
+        s.district,
+        s.pincode,
+        s.lat,
+        s.lng,
+        mapsUrl,
+        s.delivery,
+        s.delivery_notes,
+        JSON.stringify(s.photos),
+        now,
+        now,
+      ]
+    );
 
     for (const p of s.products) {
-      const cat = getCatalog.get(p.barcode);
+      const cat = await rawGet(`SELECT * FROM barcode_catalog WHERE barcode = ?`, [p.barcode]);
       if (cat) {
-        insertProduct.run(
-          shopId,
-          cat.barcode,
-          cat.name,
-          cat.brand,
-          cat.category,
-          cat.net_weight,
-          p.price,
-          p.qty,
-          cat.description,
-          cat.dosage,
-          p.available ?? (p.qty > 0 ? 1 : 0),
-          now,
-          now
+        await rawRun(
+          `INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, is_available, is_published, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          [
+            shopId,
+            cat.barcode,
+            cat.name,
+            cat.brand,
+            cat.category,
+            cat.net_weight,
+            p.price,
+            p.qty,
+            cat.description,
+            cat.dosage,
+            p.available ?? (p.qty > 0 ? 1 : 0),
+            now,
+            now,
+          ]
         );
       }
     }
   }
 
-  logActivity('system', 'System', 'seed_initialized', 'Seeded initial demo shops, farmer account, and 12 agricultural barcode catalog products.');
+  await rawRun(
+    `INSERT INTO activity_logs (actor_role, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?)`,
+    ['system', 'System', 'seed_initialized', 'Seeded initial demo shops, farmer account, and 12 agricultural barcode catalog products.', now]
+  );
 }
 
-seedDatabase();
+export async function ensureReady() {
+  if (!initPromise) {
+    initPromise = initializeSchemaAndSeed().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
