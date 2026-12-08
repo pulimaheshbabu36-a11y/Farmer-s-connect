@@ -206,6 +206,7 @@
       <button class="tab-btn" data-tab="products" onclick="switchTab('products', this)">Products (<span id="tabProdCount">0</span>)</button>
       <button class="tab-btn" data-tab="users" onclick="switchTab('users', this)">Farmers &amp; Owners (<span id="tabUserCount">0</span>)</button>
       <button class="tab-btn" data-tab="inquiries" onclick="switchTab('inquiries', this)">Farmer Inquiries</button>
+      <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback', this)">Queries &amp; Feedback (<span id="tabFeedbackCount">0</span>)</button>
       <button class="tab-btn" data-tab="catalog" onclick="switchTab('catalog', this)">Barcode Catalog</button>
     </nav>
 
@@ -310,6 +311,14 @@
         </div>
       </section>
 
+      <!-- QUERIES & FEEDBACK -->
+      <section id="tab-feedback" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">User Queries &amp; Feedback (Clarify Directly)</h3>
+          <div id="feedbackList" style="display:flex; flex-direction:column; gap:12px;"></div>
+        </div>
+      </section>
+
       <!-- CATALOG -->
       <section id="tab-catalog" class="hidden">
         <div class="grid-2">
@@ -410,12 +419,13 @@
 
     async function refreshAll() {
       try {
-        const [ov, shopsRes, prodsRes, usersRes, inqRes, catRes] = await Promise.all([
+        const [ov, shopsRes, prodsRes, usersRes, inqRes, fbRes, catRes] = await Promise.all([
           api('/admin-api/overview'),
           api('/admin-api/shops'),
           api('/admin-api/products'),
           api('/admin-api/users'),
           api('/admin-api/inquiries'),
+          api('/admin-api/feedback'),
           api('/admin-api/catalog'),
         ]);
 
@@ -423,6 +433,7 @@
         document.getElementById('tabShopCount').textContent = st.shopsTotal;
         document.getElementById('tabProdCount').textContent = st.productsTotal;
         document.getElementById('tabUserCount').textContent = st.farmers + st.shopOwners;
+        document.getElementById('tabFeedbackCount').textContent = st.feedbackOpen || 0;
 
         document.getElementById('statsGrid').innerHTML = [
           ['Registered Farmers', st.farmers],
@@ -522,6 +533,27 @@
             `).join('')
           : '<tr><td colspan="6" style="color:var(--muted);">No farmer inquiries recorded yet.</td></tr>';
 
+        document.getElementById('feedbackList').innerHTML = fbRes.items.length
+          ? fbRes.items.map((f) => `
+              <div style="border:1px solid var(--border); border-radius:12px; padding:14px; background:var(--panel-2);">
+                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                  <div>
+                    <span class="badge ${f.type === 'feedback' ? 'badge-amber' : 'badge-blue'}">${esc(f.type)}</span>
+                    <strong>${esc(f.subject)}</strong>
+                    <span style="color:var(--muted);">— ${esc(f.user_name)} (${esc(f.user_role)}) • 📞 ${esc(f.user_phone || '-')}</span>
+                  </div>
+                  <span class="badge ${f.status === 'clarified' ? 'badge-green' : 'badge-amber'}">${f.status === 'clarified' ? 'Clarified' : 'Needs Clarification'}</span>
+                </div>
+                <p style="margin:6px 0;">${esc(f.message)}</p>
+                ${f.admin_reply ? `<div style="margin:8px 0; padding:8px; border-radius:8px; background:#0b1f17; color:#86efac;"><strong>Your Clarification:</strong> ${esc(f.admin_reply)}</div>` : ''}
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                  <input id="fb-reply-${f.id}" placeholder="Write clarification reply..." />
+                  <button class="btn btn-primary btn-sm" onclick="replyFeedback(${f.id})">Clarify</button>
+                </div>
+              </div>
+            `).join('')
+          : '<p style="color:var(--muted);">No user queries or feedback yet.</p>';
+
         document.getElementById('catalogBody').innerHTML = catRes.items.map((c) => `
           <tr>
             <td><code>${esc(c.barcode)}</code></td>
@@ -558,6 +590,12 @@
     async function toggleProductAvail(id, is_available) { await api('/admin-api/products/' + id, { method: 'PUT', body: JSON.stringify({ is_available }) }); refreshAll(); }
     async function deleteProduct(id) { if (confirm('Remove this product?')) { await api('/admin-api/products/' + id, { method: 'DELETE' }); refreshAll(); } }
     async function toggleUserStatus(id, status) { await api('/admin-api/users/' + id + '/status', { method: 'PUT', body: JSON.stringify({ status }) }); refreshAll(); }
+    async function replyFeedback(id) {
+      const val = document.getElementById('fb-reply-' + id)?.value?.trim();
+      if (!val) return;
+      await api('/admin-api/feedback/' + id + '/reply', { method: 'PUT', body: JSON.stringify({ admin_reply: val }) });
+      refreshAll();
+    }
     async function deleteCatalog(barcode) { await api('/admin-api/catalog/' + encodeURIComponent(barcode), { method: 'DELETE' }); refreshAll(); }
 
     document.getElementById('catalogForm').addEventListener('submit', async (e) => {

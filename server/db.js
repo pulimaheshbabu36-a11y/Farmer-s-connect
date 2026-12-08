@@ -197,6 +197,7 @@ async function initializeSchemaAndSeed() {
       quantity INTEGER NOT NULL DEFAULT 1,
       description TEXT,
       dosage TEXT,
+      image_url TEXT,
       is_available INTEGER NOT NULL DEFAULT 1,
       is_published INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -235,15 +236,38 @@ async function initializeSchemaAndSeed() {
       data_base64 TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS feedback_queries (
+      id ${idCol},
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      user_role TEXT NOT NULL,
+      user_name TEXT NOT NULL,
+      user_phone TEXT,
+      user_email TEXT,
+      type TEXT NOT NULL CHECK(type IN ('query', 'feedback')),
+      rating INTEGER,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'clarified')),
+      admin_reply TEXT,
+      replied_at TEXT,
+      email_sent INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 
-  // Safe migration for existing databases lacking firebase_uid column
+  // Safe migrations for existing databases
   if (backend.type === 'pg') {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
+    await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
   } else {
-    const cols = await rawAll(`PRAGMA table_info(users)`);
-    if (!cols.some((c) => c.name === 'firebase_uid')) {
+    const userCols = await rawAll(`PRAGMA table_info(users)`);
+    if (!userCols.some((c) => c.name === 'firebase_uid')) {
       await rawExec(`ALTER TABLE users ADD COLUMN firebase_uid TEXT;`);
+    }
+    const prodCols = await rawAll(`PRAGMA table_info(products)`);
+    if (!prodCols.some((c) => c.name === 'image_url')) {
+      await rawExec(`ALTER TABLE products ADD COLUMN image_url TEXT;`);
     }
   }
   await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);`);

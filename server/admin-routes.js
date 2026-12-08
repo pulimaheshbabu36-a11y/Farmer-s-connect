@@ -59,6 +59,7 @@ export function createAdminRouter() {
         productsPublishedRow,
         inquiriesTotalRow,
         catalogTotalRow,
+        feedbackOpenRow,
         categoryStats,
         settingsRows,
         logs,
@@ -71,6 +72,7 @@ export function createAdminRouter() {
         dbGet(`SELECT COUNT(*) AS cnt FROM products WHERE is_published = 1`),
         dbGet(`SELECT COUNT(*) AS cnt FROM inquiries`),
         dbGet(`SELECT COUNT(*) AS cnt FROM barcode_catalog`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM feedback_queries WHERE status = 'open'`),
         dbAll(`SELECT category, COUNT(*) AS count, SUM(quantity) AS total_stock FROM products GROUP BY category`),
         dbAll(`SELECT key, value FROM site_settings`),
         dbAll(`SELECT * FROM activity_logs ORDER BY id DESC LIMIT 40`),
@@ -88,6 +90,7 @@ export function createAdminRouter() {
           productsPublished: Number(productsPublishedRow?.cnt || 0),
           inquiriesTotal: Number(inquiriesTotalRow?.cnt || 0),
           catalogTotal: Number(catalogTotalRow?.cnt || 0),
+          feedbackOpen: Number(feedbackOpenRow?.cnt || 0),
         },
         categoryStats: categoryStats.map((c) => ({
           ...c,
@@ -319,6 +322,51 @@ export function createAdminRouter() {
     requireAdmin,
     wrap(async (req, res) => {
       await dbRun(`DELETE FROM barcode_catalog WHERE barcode = ?`, [String(req.params.barcode)]);
+      res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/feedback',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const items = await dbAll(`SELECT * FROM feedback_queries ORDER BY id DESC`);
+      res.json({ items });
+    })
+  );
+
+  router.put(
+    '/feedback/:id/reply',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { admin_reply } = req.body || {};
+      if (!admin_reply || !String(admin_reply).trim()) {
+        return res.status(400).json({ error: 'Clarification / reply message is required.' });
+      }
+      const existing = await dbGet(`SELECT * FROM feedback_queries WHERE id = ?`, [Number(req.params.id)]);
+      if (!existing) return res.status(404).json({ error: 'Query or feedback not found.' });
+
+      const now = new Date().toISOString();
+      await dbRun(
+        `UPDATE feedback_queries SET admin_reply = ?, status = 'clarified', replied_at = ? WHERE id = ?`,
+        [String(admin_reply).trim(), now, existing.id]
+      );
+      await logActivity(
+        'admin',
+        'Administrator',
+        'clarified_user_query',
+        `Clarified ${existing.type} #${existing.id} from ${existing.user_name}`
+      );
+      const updated = await dbGet(`SELECT * FROM feedback_queries WHERE id = ?`, [existing.id]);
+      res.json({ item: updated });
+    })
+  );
+
+  router.delete(
+    '/feedback/:id',
+    requireAdmin,
+    wrap(async (req, res) => {
+      await dbRun(`DELETE FROM feedback_queries WHERE id = ?`, [Number(req.params.id)]);
       res.json({ ok: true });
     })
   );

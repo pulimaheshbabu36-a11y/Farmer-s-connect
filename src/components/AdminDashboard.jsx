@@ -7,6 +7,7 @@ import {
   Store,
   Package,
   MessageSquare,
+  MessageCircleQuestion,
   Barcode,
   Activity,
   Trash2,
@@ -21,6 +22,8 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   const [products, setProducts] = useState([]);
   const [users, setUsers] = useState([]);
   const [inquiries, setInquiries] = useState([]);
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
   const [catalog, setCatalog] = useState([]);
   const [announcement, setAnnouncement] = useState('');
   const [msg, setMsg] = useState('');
@@ -57,12 +60,13 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   async function refreshAll() {
     setLoading(true);
     try {
-      const [ov, sh, pr, us, inq, cat] = await Promise.all([
+      const [ov, sh, pr, us, inq, fb, cat] = await Promise.all([
         adminApi('/overview'),
         adminApi('/shops'),
         adminApi('/products'),
         adminApi('/users'),
         adminApi('/inquiries'),
+        adminApi('/feedback'),
         adminApi('/catalog'),
       ]);
       setOverview(ov);
@@ -71,6 +75,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       setProducts(pr.products || []);
       setUsers(us.users || []);
       setInquiries(inq.inquiries || []);
+      setFeedbackList(fb.items || []);
       setCatalog(cat.items || []);
     } catch (err) {
       console.error(err);
@@ -156,6 +161,23 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     refreshAll();
   }
 
+  async function submitFeedbackReply(id) {
+    const text = (replyDrafts[id] || '').trim();
+    if (!text) return;
+    await adminApi(`/feedback/${id}/reply`, {
+      method: 'PUT',
+      body: JSON.stringify({ admin_reply: text }),
+    });
+    setReplyDrafts((prev) => ({ ...prev, [id]: '' }));
+    flash('Clarification saved and visible to the user!');
+    refreshAll();
+  }
+
+  async function deleteFeedbackItem(id) {
+    await adminApi(`/feedback/${id}`, { method: 'DELETE' });
+    refreshAll();
+  }
+
   if (loading && !overview) {
     return <div className="py-16 text-center text-stone-500">Loading private admin console...</div>;
   }
@@ -218,6 +240,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
           ['products', `Products (${products.length})`, Package],
           ['users', `Users (${users.length})`, Users],
           ['inquiries', `Inquiries (${inquiries.length})`, MessageSquare],
+          ['feedback', `Queries & Feedback (${feedbackList.filter((f) => f.status === 'open').length})`, MessageCircleQuestion],
           ['catalog', `Barcode Catalog (${catalog.length})`, Barcode],
         ].map(([id, label, Icon]) => (
           <button
@@ -567,6 +590,88 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+
+      {/* TAB: QUERIES & FEEDBACK */}
+      {tab === 'feedback' && (
+        <div className="space-y-4">
+          {feedbackList.length === 0 ? (
+            <div className="rounded-3xl bg-white border border-stone-200 p-6 text-sm text-stone-500">
+              No user queries or feedback submitted yet.
+            </div>
+          ) : (
+            feedbackList.map((fb) => (
+              <div key={fb.id} className="rounded-3xl bg-white border border-stone-200 p-5 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        fb.type === 'feedback' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'
+                      }`}
+                    >
+                      {fb.type}
+                    </span>
+                    <span className="font-extrabold text-stone-900 text-sm">{fb.subject}</span>
+                    <span className="text-xs text-stone-500">
+                      by <strong>{fb.user_name}</strong> ({fb.user_role}) • 📞 {fb.user_phone || '-'}
+                      {fb.user_email ? ` • ✉️ ${fb.user_email}` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {fb.email_sent === 1 && (
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        Emailed to Admin
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        fb.status === 'clarified'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {fb.status === 'clarified' ? 'Clarified' : 'Needs Clarification'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteFeedbackItem(fb.id)}
+                      className="text-stone-400 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-stone-700">{fb.message}</p>
+                {fb.rating && <div className="text-xs font-bold text-amber-600">Rating: {'★'.repeat(fb.rating)}</div>}
+
+                {fb.admin_reply && (
+                  <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-950">
+                    <strong>Your Clarification:</strong> {fb.admin_reply}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={replyDrafts[fb.id] ?? ''}
+                    onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [fb.id]: e.target.value }))}
+                    placeholder={
+                      fb.admin_reply ? 'Update your clarification reply...' : 'Write your clarification reply for this user...'
+                    }
+                    className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => submitFeedbackReply(fb.id)}
+                    className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                  >
+                    {fb.admin_reply ? 'Update Clarification' : 'Send Clarification'}
+                  </button>
+                </div>
+              </div>
+            ))
           )}
         </div>
       )}

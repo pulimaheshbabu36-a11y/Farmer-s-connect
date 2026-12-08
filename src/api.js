@@ -56,3 +56,38 @@ export const REGIONAL_PRESETS = [
   { label: 'Guntur City Center', lat: 16.3067, lng: 80.4365 },
   { label: 'Vijayawada', lat: 16.5062, lng: 80.6480 },
 ];
+
+export async function compressImageFile(file, maxDim = 1200, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(reader.result);
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadImageToServer(file) {
+  const dataUrl = await compressImageFile(file);
+  return apiFetch('/api/upload', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name, dataUrl }),
+  });
+}

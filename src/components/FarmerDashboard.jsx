@@ -308,6 +308,9 @@ export default function FarmerDashboard({ user }) {
                   <img
                     src={shop.photos?.[0] || '/images/shop-demo-1.svg'}
                     alt={shop.shop_name}
+                    onError={(e) => {
+                      e.currentTarget.src = '/images/shop-demo-1.svg';
+                    }}
                     className="h-28 w-full sm:w-36 rounded-2xl object-cover border border-stone-200 shrink-0"
                   />
                   <div className="flex-1 space-y-1.5">
@@ -361,10 +364,19 @@ export default function FarmerDashboard({ user }) {
                           onClick={() => openProductDetails(p.id)}
                           className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-left hover:border-emerald-500 transition flex items-center justify-between gap-3"
                         >
-                          <div>
-                            <div className="text-xs font-extrabold text-stone-900">{p.name}</div>
-                            <div className="text-[11px] text-stone-500">
-                              {p.brand} • Net Weight: <strong>{p.net_weight}</strong>
+                          <div className="flex items-center gap-2.5">
+                            {p.image_url && (
+                              <img
+                                src={p.image_url}
+                                alt={p.name}
+                                className="h-10 w-10 rounded-lg object-cover border border-stone-200 shrink-0"
+                              />
+                            )}
+                            <div>
+                              <div className="text-xs font-extrabold text-stone-900">{p.name}</div>
+                              <div className="text-[11px] text-stone-500">
+                                {p.brand} • Net Weight: <strong>{p.net_weight}</strong>
+                              </div>
                             </div>
                           </div>
                           <div className="text-right shrink-0">
@@ -449,6 +461,14 @@ export default function FarmerDashboard({ user }) {
                     </span>
                   </div>
 
+                  {p.image_url && (
+                    <img
+                      src={p.image_url}
+                      alt={p.name}
+                      className="h-40 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
+                    />
+                  )}
+
                   <h3 className="text-base font-extrabold text-stone-900">{p.name}</h3>
                   <p className="text-xs text-stone-500">Brand: <strong>{p.brand}</strong></p>
 
@@ -498,6 +518,14 @@ export default function FarmerDashboard({ user }) {
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
+              {selectedProduct.image_url && (
+                <img
+                  src={selectedProduct.image_url}
+                  alt={selectedProduct.name}
+                  className="h-48 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
+                />
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3">
                   <div className="text-[11px] text-stone-500 font-semibold">Net Weight</div>
@@ -668,6 +696,18 @@ export default function FarmerDashboard({ user }) {
               </button>
             </div>
             <div className="p-6 overflow-y-auto space-y-3">
+              {activeShopModal.shop.photos?.length > 0 && (
+                <div className="flex gap-2.5 overflow-x-auto pb-2">
+                  {activeShopModal.shop.photos.map((url, idx) => (
+                    <img
+                      key={idx}
+                      src={url}
+                      alt={`${activeShopModal.shop.shop_name} photo ${idx + 1}`}
+                      className="h-28 w-44 rounded-2xl object-cover border border-stone-200 shrink-0"
+                    />
+                  ))}
+                </div>
+              )}
               {activeShopModal.products.map((p) => {
                 const inStock = p.is_available === 1 && p.quantity > 0;
                 return (
@@ -675,17 +715,26 @@ export default function FarmerDashboard({ user }) {
                     key={p.id}
                     className="rounded-2xl border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                          CATEGORY_META[p.category]?.badgeClass
-                        }`}
-                      >
-                        {CATEGORY_META[p.category]?.label}
-                      </span>
-                      <div className="font-extrabold text-stone-900 text-sm mt-1">{p.name}</div>
-                      <div className="text-xs text-stone-500">
-                        {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
+                    <div className="flex items-center gap-3">
+                      {p.image_url && (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="h-14 w-14 rounded-xl object-cover border border-stone-200 shrink-0"
+                        />
+                      )}
+                      <div>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            CATEGORY_META[p.category]?.badgeClass
+                          }`}
+                        >
+                          {CATEGORY_META[p.category]?.label}
+                        </span>
+                        <div className="font-extrabold text-stone-900 text-sm mt-1">{p.name}</div>
+                        <div className="text-xs text-stone-500">
+                          {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">

@@ -15,7 +15,7 @@ import {
   Edit3,
   MessageSquare,
 } from 'lucide-react';
-import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
+import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer } from '../api';
 import BarcodeScannerModal from './BarcodeScannerModal';
 
 export default function ShopOwnerDashboard({ user }) {
@@ -43,6 +43,7 @@ export default function ShopOwnerDashboard({ user }) {
     photos: [],
   });
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingProductPhoto, setUploadingProductPhoto] = useState(false);
 
   // Add Product state
   const [showScanner, setShowScanner] = useState(false);
@@ -57,6 +58,7 @@ export default function ShopOwnerDashboard({ user }) {
     quantity: 10,
     dosage: '',
     description: '',
+    image_url: '',
     is_published: true,
   });
   const [editingId, setEditingId] = useState(null);
@@ -102,28 +104,68 @@ export default function ShopOwnerDashboard({ user }) {
     setTimeout(() => setToast(''), 3500);
   }
 
+  async function persistPhotosImmediately(nextPhotos) {
+    if (!shop) return;
+    try {
+      const res = await apiFetch('/api/shop/my', {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...profileForm,
+          photos: nextPhotos,
+        }),
+      });
+      setShop(res.shop);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function handlePhotoUpload(e) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setUploadingPhoto(true);
     setError('');
     try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const res = await apiFetch('/api/upload', {
-        method: 'POST',
-        body: JSON.stringify({ filename: file.name, dataUrl }),
-      });
-      setProfileForm((prev) => ({ ...prev, photos: [...prev.photos, res.url] }));
-      showToast('Shop photo uploaded!');
+      const res = await uploadImageToServer(file);
+      const nextPhotos = [...profileForm.photos, res.url];
+      setProfileForm((prev) => ({ ...prev, photos: nextPhotos }));
+      if (shop) {
+        await persistPhotosImmediately(nextPhotos);
+        showToast('Shop photo uploaded and published for farmers!');
+      } else {
+        showToast('Shop photo uploaded! Fill in your shop details and click Save.');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
       setUploadingPhoto(false);
+    }
+  }
+
+  async function handleRemoveShopPhoto(idx) {
+    const nextPhotos = profileForm.photos.filter((_, i) => i !== idx);
+    setProfileForm((prev) => ({ ...prev, photos: nextPhotos }));
+    if (shop) {
+      await persistPhotosImmediately(nextPhotos);
+      showToast('Shop photo removed.');
+    }
+  }
+
+  async function handleProductPhotoUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingProductPhoto(true);
+    setError('');
+    try {
+      const res = await uploadImageToServer(file);
+      setProductForm((prev) => ({ ...prev, image_url: res.url }));
+      showToast('Product image uploaded!');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingProductPhoto(false);
     }
   }
 
@@ -151,7 +193,7 @@ export default function ShopOwnerDashboard({ user }) {
         body: JSON.stringify(profileForm),
       });
       setShop(res.shop);
-      showToast('Shop profile saved successfully!');
+      showToast('Shop profile & photos saved! Visible to nearby farmers.');
       setTab('inventory');
     } catch (err) {
       setError(err.message);
@@ -161,7 +203,8 @@ export default function ShopOwnerDashboard({ user }) {
   function handleBarcodeDetected(barcode, catalogProduct) {
     setShowScanner(false);
     if (catalogProduct) {
-      setProductForm({
+      setProductForm((prev) => ({
+        ...prev,
         barcode,
         name: catalogProduct.name || '',
         brand: catalogProduct.brand || '',
@@ -172,7 +215,7 @@ export default function ShopOwnerDashboard({ user }) {
         dosage: catalogProduct.dosage || '',
         description: catalogProduct.description || '',
         is_published: true,
-      });
+      }));
       showToast(`Barcode matched: ${catalogProduct.name}. Adjust quantity and add!`);
     } else {
       setProductForm((prev) => ({
@@ -227,6 +270,7 @@ export default function ShopOwnerDashboard({ user }) {
         quantity: 10,
         dosage: '',
         description: '',
+        image_url: '',
         is_published: true,
       });
     } catch (err) {
@@ -546,7 +590,7 @@ export default function ShopOwnerDashboard({ user }) {
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-stone-800 flex items-center gap-1.5">
                   <ImageIcon className="h-4 w-4 text-emerald-700" />
-                  Shop Photos
+                  Shop Photos (Shown to Farmers)
                 </span>
                 <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-200">
                   <Upload className="h-3.5 w-3.5" />
@@ -556,19 +600,14 @@ export default function ShopOwnerDashboard({ user }) {
               </div>
               <div className="flex flex-wrap gap-2.5">
                 {profileForm.photos.length === 0 && (
-                  <p className="text-xs text-stone-500">Upload a photo of your storefront or counter so farmers recognize your shop.</p>
+                  <p className="text-xs text-stone-500">Upload photos of your storefront or counter so farmers recognize your shop.</p>
                 )}
                 {profileForm.photos.map((url, idx) => (
                   <div key={idx} className="relative group">
                     <img src={url} alt="Shop" className="h-16 w-24 rounded-xl object-cover border border-stone-300" />
                     <button
                       type="button"
-                      onClick={() =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          photos: prev.photos.filter((_, i) => i !== idx),
-                        }))
-                      }
+                      onClick={() => handleRemoveShopPhoto(idx)}
                       className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
                     >
                       ✕
@@ -696,6 +735,37 @@ export default function ShopOwnerDashboard({ user }) {
                 </div>
               </div>
 
+              {/* Product Photo Upload */}
+              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 text-emerald-700" />
+                    Product Photo (Optional)
+                  </span>
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200">
+                    <Upload className="h-3 w-3" />
+                    {uploadingProductPhoto ? 'Uploading...' : 'Add Product Image'}
+                    <input type="file" accept="image/*" className="hidden" onChange={handleProductPhotoUpload} />
+                  </label>
+                </div>
+                {productForm.image_url && (
+                  <div className="relative inline-block">
+                    <img
+                      src={productForm.image_url}
+                      alt="Product preview"
+                      className="h-16 w-16 rounded-xl object-cover border border-stone-300 bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setProductForm((f) => ({ ...f, image_url: '' }))}
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Quantity with + and - controls */}
               <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3 flex items-center justify-between">
                 <div>
@@ -780,6 +850,7 @@ export default function ShopOwnerDashboard({ user }) {
                         quantity: 10,
                         dosage: '',
                         description: '',
+                        image_url: '',
                         is_published: true,
                       });
                     }}
@@ -839,38 +910,47 @@ export default function ShopOwnerDashboard({ user }) {
                       key={p.id}
                       className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                              CATEGORY_META[p.category]?.badgeClass
-                            }`}
-                          >
-                            {CATEGORY_META[p.category]?.label}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              p.is_published ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {p.is_published ? 'Published' : 'Draft'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleAvailability(p)}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
-                              p.is_available && p.quantity > 0
-                                ? 'bg-green-100 text-green-800'
-                                : 'bg-red-100 text-red-700'
-                            }`}
-                          >
-                            {p.is_available && p.quantity > 0 ? '● Available' : '● Out of Stock'}
-                          </button>
-                        </div>
-                        <div className="font-extrabold text-stone-900 text-sm">{p.name}</div>
-                        <div className="text-xs text-stone-600">
-                          {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
-                          {p.barcode && <span className="ml-2 font-mono text-[11px] text-stone-400">#{p.barcode}</span>}
+                      <div className="flex items-start gap-3">
+                        {p.image_url && (
+                          <img
+                            src={p.image_url}
+                            alt={p.name}
+                            className="h-14 w-14 rounded-xl object-cover border border-stone-200 bg-white shrink-0"
+                          />
+                        )}
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                                CATEGORY_META[p.category]?.badgeClass
+                              }`}
+                            >
+                              {CATEGORY_META[p.category]?.label}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                p.is_published ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {p.is_published ? 'Published' : 'Draft'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleAvailability(p)}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
+                                p.is_available && p.quantity > 0
+                                  ? 'bg-green-100 text-green-800'
+                                  : 'bg-red-100 text-red-700'
+                              }`}
+                            >
+                              {p.is_available && p.quantity > 0 ? '● Available' : '● Out of Stock'}
+                            </button>
+                          </div>
+                          <div className="font-extrabold text-stone-900 text-sm">{p.name}</div>
+                          <div className="text-xs text-stone-600">
+                            {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
+                            {p.barcode && <span className="ml-2 font-mono text-[11px] text-stone-400">#{p.barcode}</span>}
+                          </div>
                         </div>
                       </div>
 
@@ -910,6 +990,7 @@ export default function ShopOwnerDashboard({ user }) {
                               quantity: p.quantity,
                               dosage: p.dosage || '',
                               description: p.description || '',
+                              image_url: p.image_url || '',
                               is_published: Boolean(p.is_published),
                             });
                           }}

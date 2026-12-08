@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer, verifyFirebaseIdToken } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
+import { sendAdminQueryEmail } from './mailer.js';
 
 const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
 const rootDir = path.resolve(currentDir, '..');
@@ -589,7 +590,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (!shop) {
         return res.status(400).json({ error: 'Please complete your shop profile before adding products.' });
       }
-      const { barcode, name, brand, category, net_weight, price, quantity, description, dosage, is_published } = req.body || {};
+      const { barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_published } = req.body || {};
       if (!name || !brand || !['fertilizers', 'pesticides', 'insecticides'].includes(category) || !net_weight) {
         return res.status(400).json({ error: 'Product name, brand, category, and net weight are required.' });
       }
@@ -601,11 +602,12 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const now = new Date().toISOString();
       const cleanBarcode = barcode ? String(barcode).trim() : null;
+      const cleanImageUrl = image_url ? String(image_url).trim() : null;
       const isAvail = numQty > 0 ? 1 : 0;
 
       const productId = await dbInsert(
-        `INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, is_available, is_published, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_available, is_published, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           shop.id,
           cleanBarcode,
@@ -617,6 +619,7 @@ export function createPublicApp({ isServerless = false } = {}) {
           numQty,
           description ? String(description).trim() : '',
           dosage ? String(dosage).trim() : '',
+          cleanImageUrl,
           isAvail,
           is_published ? 1 : 0,
           now,
@@ -659,16 +662,17 @@ export function createPublicApp({ isServerless = false } = {}) {
       const existing = await dbGet(`SELECT * FROM products WHERE id = ? AND shop_id = ?`, [Number(req.params.id), shop.id]);
       if (!existing) return res.status(404).json({ error: 'Product not found.' });
 
-      const { name, brand, category, net_weight, price, quantity, description, dosage, is_available, is_published } = req.body || {};
+      const { name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_available, is_published } = req.body || {};
       const nextQty = quantity !== undefined ? Math.max(0, Math.floor(Number(quantity))) : existing.quantity;
       const nextAvail = is_available !== undefined ? (is_available ? 1 : 0) : (nextQty > 0 ? 1 : 0);
       const nextPub = is_published !== undefined ? (is_published ? 1 : 0) : existing.is_published;
       const nextCat = category && ['fertilizers', 'pesticides', 'insecticides'].includes(category) ? category : existing.category;
       const nextPrice = price !== undefined && Number(price) > 0 ? Number(price) : existing.price;
+      const nextImage = image_url !== undefined ? (image_url ? String(image_url).trim() : null) : existing.image_url;
 
       await dbRun(
         `UPDATE products
-         SET name = ?, brand = ?, category = ?, net_weight = ?, price = ?, quantity = ?, description = ?, dosage = ?, is_available = ?, is_published = ?, updated_at = ?
+         SET name = ?, brand = ?, category = ?, net_weight = ?, price = ?, quantity = ?, description = ?, dosage = ?, image_url = ?, is_available = ?, is_published = ?, updated_at = ?
          WHERE id = ?`,
         [
           name ? String(name).trim() : existing.name,
@@ -679,6 +683,7 @@ export function createPublicApp({ isServerless = false } = {}) {
           nextQty,
           description !== undefined ? String(description || '').trim() : existing.description,
           dosage !== undefined ? String(dosage || '').trim() : existing.dosage,
+          nextImage,
           nextAvail,
           nextPub,
           new Date().toISOString(),
@@ -988,6 +993,76 @@ export function createPublicApp({ isServerless = false } = {}) {
         [req.user.id]
       );
       res.json({ inquiries: rows });
+    })
+  );
+
+  // User Queries & Feedback -> Saved in DB for Admin clarification + emailed directly to Admin
+  app.post(
+    '/api/feedback',
+    requireUser(),
+    wrap(async (req, res) => {
+      const { type, rating, subject, message } = req.body || {};
+      const cleanType = type === 'feedback' ? 'feedback' : 'query';
+      if (!subject || !message) {
+        return res.status(400).json({ error: 'Subject and message are required.' });
+      }
+      const cleanRating =
+        cleanType === 'feedback' && rating ? Math.min(5, Math.max(1, Number(rating))) : null;
+      const now = new Date().toISOString();
+
+      const emailRes = await sendAdminQueryEmail({
+        type: cleanType,
+        userName: req.user.name,
+        userRole: req.user.role,
+        userPhone: req.user.phone,
+        userEmail: req.user.email,
+        rating: cleanRating,
+        subject: String(subject).trim(),
+        message: String(message).trim(),
+      });
+
+      const id = await dbInsert(
+        `INSERT INTO feedback_queries (user_id, user_role, user_name, user_phone, user_email, type, rating, subject, message, status, email_sent, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?) RETURNING id`,
+        [
+          req.user.id,
+          req.user.role,
+          req.user.name,
+          req.user.phone || null,
+          req.user.email || null,
+          cleanType,
+          cleanRating,
+          String(subject).trim(),
+          String(message).trim(),
+          emailRes.sent ? 1 : 0,
+          now,
+        ]
+      );
+
+      const item = await dbGet(`SELECT * FROM feedback_queries WHERE id = ?`, [id]);
+      await logActivity(
+        req.user.role,
+        req.user.name,
+        `submitted_${cleanType}`,
+        `Submitted ${cleanType}: "${String(subject).trim()}"`
+      );
+      res.status(201).json({
+        item,
+        emailSent: emailRes.sent,
+        emailProvider: emailRes.provider,
+      });
+    })
+  );
+
+  app.get(
+    '/api/feedback/my',
+    requireUser(),
+    wrap(async (req, res) => {
+      const items = await dbAll(
+        `SELECT * FROM feedback_queries WHERE user_id = ? ORDER BY id DESC`,
+        [req.user.id]
+      );
+      res.json({ items });
     })
   );
 

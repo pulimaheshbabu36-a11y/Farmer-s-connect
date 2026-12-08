@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle } from 'lucide-react';
+import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import AuthSection from './components/AuthSection';
@@ -7,6 +7,7 @@ import FarmerDashboard from './components/FarmerDashboard';
 import ShopOwnerDashboard from './components/ShopOwnerDashboard';
 import PrivateAdminModal from './components/PrivateAdminModal';
 import AdminDashboard from './components/AdminDashboard';
+import FeedbackModal from './components/FeedbackModal';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -14,6 +15,7 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   const [showAdminGate, setShowAdminGate] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [adminSession, setAdminSession] = useState(() => {
     const token = sessionStorage.getItem('fc_owner_admin_token') || '';
     return token ? { token, user: null } : null;
@@ -133,6 +135,14 @@ export default function App() {
               </div>
               <button
                 type="button"
+                onClick={() => setShowFeedbackModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+              >
+                <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
+                Queries &amp; Feedback
+              </button>
+              <button
+                type="button"
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
               >
@@ -173,7 +183,20 @@ export default function App() {
 
       <footer className="border-t border-stone-200 bg-white py-5 text-center text-xs text-stone-500">
         Farmer&apos;s Connect — Helping farmers discover quality fertilizers, pesticides, and insecticides at nearby local shops.
+        {user && !adminSession && (
+          <button
+            type="button"
+            onClick={() => setShowFeedbackModal(true)}
+            className="ml-3 font-bold text-emerald-700 hover:underline"
+          >
+            Submit Query or Feedback
+          </button>
+        )}
       </footer>
+
+      {showFeedbackModal && user && !adminSession && (
+        <FeedbackModal user={user} onClose={() => setShowFeedbackModal(false)} />
+      )}
 
       {showAdminGate && (
         <PrivateAdminModal

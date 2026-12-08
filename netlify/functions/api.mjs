@@ -4,6 +4,7 @@ import { createPublicApp } from '../../server/public-app.js';
 const app = createPublicApp({ isServerless: true });
 
 const slHandler = serverless(app, {
+  binary: ['image/*', 'application/octet-stream'],
   request(request) {
     // Normalize pathname while preserving query string so Express /api/* routes always match
     const fullUrl = request.url || '/';
