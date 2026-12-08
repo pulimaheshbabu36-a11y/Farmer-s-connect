@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LogOut, Sprout, Store, AlertTriangle } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
+import { firebaseSignOut } from './firebase';
 import AuthSection from './components/AuthSection';
 import FarmerDashboard from './components/FarmerDashboard';
 import ShopOwnerDashboard from './components/ShopOwnerDashboard';
@@ -73,6 +74,7 @@ export default function App() {
   }, []);
 
   function handleLogout() {
+    firebaseSignOut();
     setToken('');
     setUser(null);
   }

@@ -2,8 +2,9 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db.js';
-import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer } from './auth.js';
+import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer, verifyFirebaseIdToken } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
 
 const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
@@ -97,11 +98,33 @@ export function createPublicApp({ isServerless = false } = {}) {
   // Private owner-only control API (unlisted in public UI; requires secret code + admin mail/password)
   app.use('/api/private-control', createAdminRouter());
 
+  // Public Firebase Web SDK config (safe client config from env vars)
+  app.get('/api/auth/firebase-config', (_req, res) => {
+    const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || '';
+    const authDomain = process.env.FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN || '';
+    const projectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+    const storageBucket = process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || '';
+    const messagingSenderId = process.env.FIREBASE_MESSAGING_SENDER_ID || process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '';
+    const appId = process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || '';
+    const enabled = Boolean(apiKey && authDomain && projectId && appId);
+    res.json({
+      enabled,
+      config: enabled
+        ? { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId }
+        : null,
+    });
+  });
+
   // Check maintenance mode for non-status APIs
   app.use(
     '/api',
     wrap(async (req, res, next) => {
-      if (req.path === '/health' || req.path === '/site-status' || req.path.startsWith('/photos/')) {
+      if (
+        req.path === '/health' ||
+        req.path === '/site-status' ||
+        req.path === '/auth/firebase-config' ||
+        req.path.startsWith('/photos/')
+      ) {
         return next();
       }
       const row = await dbGet(`SELECT value FROM site_settings WHERE key = 'maintenance_mode'`);
@@ -187,6 +210,151 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
       }
+      const token = signToken({ userId: user.id, role: user.role }, false);
+      const safeUser = {
+        id: user.id,
+        role: user.role,
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+        location_name: user.location_name,
+        latitude: user.latitude,
+        longitude: user.longitude,
+        status: user.status,
+        created_at: user.created_at,
+      };
+      res.json({ token, user: safeUser });
+    })
+  );
+
+  // Auth: Reset password for mobile-phone accounts (verifies phone + registered name or email)
+  app.post(
+    '/api/auth/reset-password',
+    wrap(async (req, res) => {
+      const { phone, role, verifyValue, newPassword } = req.body || {};
+      if (!phone || !verifyValue || !newPassword) {
+        return res.status(400).json({
+          error: 'Registered mobile number, registered name (or email), and new password are required.',
+        });
+      }
+      if (String(newPassword).length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+      }
+      const cleanPhone = String(phone).replace(/\s+/g, '');
+      const user = await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
+      if (!user) {
+        return res.status(404).json({ error: 'No account found with this mobile number.' });
+      }
+      if (role && user.role !== role) {
+        return res.status(403).json({
+          error: `This mobile number is registered under the ${
+            user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'
+          } section.`,
+        });
+      }
+      if (user.status !== 'active') {
+        return res.status(403).json({ error: 'Account is suspended. Please contact support.' });
+      }
+
+      const verifyNorm = String(verifyValue).trim().toLowerCase();
+      const nameMatch = user.name && user.name.trim().toLowerCase() === verifyNorm;
+      const emailMatch = user.email && user.email.trim().toLowerCase() === verifyNorm;
+      if (!nameMatch && !emailMatch) {
+        return res.status(403).json({
+          error: 'Registered full name or email did not match our records for this mobile number.',
+        });
+      }
+
+      await dbRun(`UPDATE users SET password_hash = ? WHERE id = ?`, [
+        hashPassword(String(newPassword)),
+        user.id,
+      ]);
+      await logActivity(user.role, user.name, 'password_reset', `Password changed for ${user.phone}`);
+      res.json({ ok: true, message: 'Password updated successfully! You can now sign in with your new password.' });
+    })
+  );
+
+  // Auth: Firebase Authentication (Google Sign-In / Email & Password -> exchange verified ID token)
+  app.post(
+    '/api/auth/firebase',
+    wrap(async (req, res) => {
+      const { idToken, role, name, phone, location_name, latitude, longitude } = req.body || {};
+      const expectedProjectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+      let decoded;
+      try {
+        decoded = await verifyFirebaseIdToken(idToken, expectedProjectId);
+      } catch (err) {
+        return res.status(401).json({ error: err.message || 'Invalid Firebase authentication token.' });
+      }
+
+      let user = await dbGet(`SELECT * FROM users WHERE firebase_uid = ?`, [decoded.uid]);
+      if (!user && decoded.email) {
+        user = await dbGet(`SELECT * FROM users WHERE LOWER(email) = LOWER(?)`, [decoded.email]);
+        if (user) {
+          await dbRun(`UPDATE users SET firebase_uid = ? WHERE id = ?`, [decoded.uid, user.id]);
+          user.firebase_uid = decoded.uid;
+        }
+      }
+
+      if (user) {
+        if (role && user.role !== role) {
+          return res.status(403).json({
+            error: `This account is already registered as a ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'}. Please switch to the ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} tab.`,
+          });
+        }
+        if (user.status !== 'active') {
+          return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
+        }
+      } else {
+        if (!['farmer', 'shop_owner'].includes(role)) {
+          return res.status(400).json({ error: 'Please select Farmer or Shop Owner before continuing.' });
+        }
+        const now = new Date().toISOString();
+        const cleanPhoneInput = phone ? String(phone).replace(/\s+/g, '') : '';
+        const cleanPhone =
+          cleanPhoneInput.length >= 8
+            ? cleanPhoneInput
+            : decoded.phone || `fb-${decoded.uid.slice(0, 12)}`;
+
+        const phoneConflict = await dbGet(`SELECT id FROM users WHERE phone = ?`, [cleanPhone]);
+        if (phoneConflict) {
+          return res.status(409).json({
+            error: 'This phone number is already linked to another account. Please sign in or use a different mobile number.',
+          });
+        }
+
+        const displayName =
+          (name && String(name).trim()) ||
+          decoded.name ||
+          (decoded.email ? decoded.email.split('@')[0] : 'Farmer User');
+        const lat = typeof latitude === 'number' ? latitude : latitude ? Number(latitude) : 16.4307;
+        const lng = typeof longitude === 'number' ? longitude : longitude ? Number(longitude) : 80.5683;
+
+        const userId = await dbInsert(
+          `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+          [
+            role,
+            displayName,
+            cleanPhone,
+            decoded.email || null,
+            decoded.uid,
+            hashPassword(crypto.randomBytes(24).toString('hex')),
+            location_name ? String(location_name).trim() : 'Guntur Region',
+            Number.isFinite(lat) ? lat : 16.4307,
+            Number.isFinite(lng) ? lng : 80.5683,
+            now,
+          ]
+        );
+        user = await dbGet(`SELECT * FROM users WHERE id = ?`, [userId]);
+        await logActivity(
+          role,
+          user.name,
+          'user_registered_firebase',
+          `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} signed up via Firebase (${decoded.email || decoded.uid})`
+        );
+      }
+
       const token = signToken({ userId: user.id, role: user.role }, false);
       const safeUser = {
         id: user.id,

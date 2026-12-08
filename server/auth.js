@@ -3,6 +3,12 @@ import crypto from 'node:crypto';
 const SECRET = process.env.FC_AUTH_SECRET || 'farmers-connect-secret-key-2026-v1';
 const ADMIN_SECRET = process.env.FC_ADMIN_SECRET || 'farmers-connect-admin-secret-9x7k-2026';
 
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedCerts = null;
+let cachedCertsExpiresAt = 0;
+
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -53,4 +59,86 @@ export function extractBearer(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
   return null;
+}
+
+async function getGoogleFirebaseCerts() {
+  if (cachedCerts && Date.now() < cachedCertsExpiresAt) {
+    return cachedCerts;
+  }
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error('Failed to fetch Firebase public certificates.');
+  }
+  const cacheControl = res.headers.get('cache-control') || '';
+  const match = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = match ? Number(match[1]) : 3600;
+  cachedCerts = await res.json();
+  cachedCertsExpiresAt = Date.now() + maxAgeSec * 1000;
+  return cachedCerts;
+}
+
+/**
+ * Verifies a Firebase Auth ID token (RS256 JWT) against Google's public x509 certificates.
+ */
+export async function verifyFirebaseIdToken(idToken, expectedProjectId = '') {
+  if (!idToken || typeof idToken !== 'string') {
+    throw new Error('Missing Firebase ID token.');
+  }
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed Firebase ID token.');
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    throw new Error('Invalid Firebase token encoding.');
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported Firebase token header.');
+  }
+
+  const certs = await getGoogleFirebaseCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) {
+    throw new Error('Unknown Firebase signing key.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signatureOk = verifier.verify(certPem, Buffer.from(sigB64, 'base64url'));
+  if (!signatureOk) {
+    throw new Error('Invalid Firebase token signature.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!payload.exp || payload.exp <= nowSec) {
+    throw new Error('Firebase token expired. Please sign in again.');
+  }
+  if (!payload.iat || payload.iat > nowSec + 300) {
+    throw new Error('Firebase token issued-at time is invalid.');
+  }
+  if (!payload.sub || typeof payload.sub !== 'string') {
+    throw new Error('Firebase token missing subject (uid).');
+  }
+  if (expectedProjectId && payload.aud !== expectedProjectId) {
+    throw new Error('Firebase token project mismatch.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${payload.aud}`) {
+    throw new Error('Invalid Firebase token issuer.');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email || null,
+    name: payload.name || null,
+    phone: payload.phone_number || null,
+    emailVerified: Boolean(payload.email_verified),
+    projectId: payload.aud,
+  };
 }

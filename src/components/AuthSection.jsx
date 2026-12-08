@@ -1,21 +1,45 @@
-import React, { useState } from 'react';
-import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Flame, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { apiFetch, REGIONAL_PRESETS, setToken } from '../api';
+import {
+  formatFirebaseError,
+  initFirebaseAuth,
+  resetFirebasePassword,
+  signInWithFirebaseEmail,
+  signInWithGoogle,
+  signUpWithFirebaseEmail,
+} from '../firebase';
 
 export default function AuthSection({ onAuthSuccess }) {
   const [role, setRole] = useState('farmer'); // 'farmer' | 'shop_owner' ONLY
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [authMethod, setAuthMethod] = useState('phone'); // 'phone' | 'email' (Firebase Email/Password)
+  const [firebaseReady, setFirebaseReady] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
   const [form, setForm] = useState({
     name: '',
     phone: '',
     email: '',
     password: '',
+    verifyValue: '',
+    newPassword: '',
+    confirmPassword: '',
     location_name: 'Mangalagiri, Guntur',
     latitude: 16.4307,
     longitude: 80.5683,
   });
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    initFirebaseAuth().then(({ enabled }) => {
+      setFirebaseReady(enabled);
+    });
+  }, []);
 
   function handleDetectLocation() {
     if (!navigator.geolocation) {
@@ -37,11 +61,89 @@ export default function AuthSection({ onAuthSuccess }) {
     );
   }
 
+  async function exchangeFirebaseToken(idToken, extraName = '') {
+    const data = await apiFetch('/api/auth/firebase', {
+      method: 'POST',
+      body: JSON.stringify({
+        idToken,
+        role,
+        name: extraName || form.name,
+        phone: form.phone,
+        location_name: form.location_name,
+        latitude: form.latitude,
+        longitude: form.longitude,
+      }),
+    });
+    setToken(data.token);
+    onAuthSuccess(data.user);
+  }
+
+  async function handleGoogleAuth() {
+    setError('');
+    setInfoMsg('');
+    setLoading(true);
+    try {
+      const { user, idToken } = await signInWithGoogle();
+      await exchangeFirebaseToken(idToken, user.displayName || '');
+    } catch (err) {
+      setError(err?.code ? formatFirebaseError(err) : err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setInfoMsg('');
+    setLoading(true);
+    try {
+      if (authMethod === 'email') {
+        if (!form.email.trim()) {
+          throw new Error('Enter your registered email address.');
+        }
+        await resetFirebasePassword(form.email.trim());
+        setInfoMsg(`Password reset email sent to ${form.email.trim()}. Check your inbox to set a new password.`);
+      } else {
+        if (form.newPassword !== form.confirmPassword) {
+          throw new Error('New password and confirm password do not match.');
+        }
+        const res = await apiFetch('/api/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: form.phone,
+            role,
+            verifyValue: form.verifyValue,
+            newPassword: form.newPassword,
+          }),
+        });
+        setInfoMsg(res.message || 'Password changed successfully! You can now sign in.');
+        setForm((prev) => ({ ...prev, password: '', newPassword: '', confirmPassword: '', verifyValue: '' }));
+        setMode('login');
+      }
+    } catch (err) {
+      setError(err?.code ? formatFirebaseError(err) : err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setLoading(true);
     try {
+      if (authMethod === 'email') {
+        if (!form.email.trim()) throw new Error('Email address is required.');
+        const res =
+          mode === 'register'
+            ? await signUpWithFirebaseEmail(form.email.trim(), form.password, form.name.trim())
+            : await signInWithFirebaseEmail(form.email.trim(), form.password);
+        await exchangeFirebaseToken(res.idToken, form.name.trim());
+        return;
+      }
+
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         mode === 'register'
@@ -54,7 +156,7 @@ export default function AuthSection({ onAuthSuccess }) {
       setToken(data.token);
       onAuthSuccess(data.user);
     } catch (err) {
-      setError(err.message);
+      setError(err?.code ? formatFirebaseError(err) : err.message);
     } finally {
       setLoading(false);
     }
@@ -62,6 +164,7 @@ export default function AuthSection({ onAuthSuccess }) {
 
   async function quickDemoLogin(demoRole) {
     setError('');
+    setInfoMsg('');
     setLoading(true);
     try {
       const creds =
@@ -182,18 +285,30 @@ export default function AuthSection({ onAuthSuccess }) {
           </button>
         </div>
 
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-xl font-extrabold text-stone-900">
-              {mode === 'login' ? 'Sign In' : 'Create Account'} as{' '}
-              <span className="text-emerald-700">{role === 'farmer' ? 'Farmer' : 'Shop Owner'}</span>
+              {mode === 'forgot'
+                ? 'Change / Reset Password'
+                : mode === 'login'
+                  ? 'Sign In'
+                  : 'Create Account'}{' '}
+              {mode !== 'forgot' && (
+                <>
+                  as <span className="text-emerald-700">{role === 'farmer' ? 'Farmer' : 'Shop Owner'}</span>
+                </>
+              )}
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              {mode === 'login'
-                ? 'Enter your registered phone number and password.'
-                : role === 'farmer'
-                  ? 'Register to browse categories and discover nearby agricultural shops.'
-                  : 'Register your shop owner account to list and publish products.'}
+              {mode === 'forgot'
+                ? authMethod === 'email'
+                  ? 'Send a Firebase password reset link to your email.'
+                  : 'Verify your registered mobile number & name/email to set a new password.'
+                : mode === 'login'
+                  ? 'Sign in with Google, Firebase Email, or your registered mobile number.'
+                  : role === 'farmer'
+                    ? 'Register to browse categories and discover nearby agricultural shops.'
+                    : 'Register your shop owner account to list and publish products.'}
             </p>
           </div>
           <div className="flex rounded-xl bg-stone-100 p-1 text-xs font-bold">
@@ -202,6 +317,7 @@ export default function AuthSection({ onAuthSuccess }) {
               onClick={() => {
                 setMode('login');
                 setError('');
+                setInfoMsg('');
               }}
               className={`rounded-lg px-3 py-1.5 transition ${
                 mode === 'login' ? 'bg-white text-emerald-800 shadow-xs' : 'text-stone-600'
@@ -214,6 +330,7 @@ export default function AuthSection({ onAuthSuccess }) {
               onClick={() => {
                 setMode('register');
                 setError('');
+                setInfoMsg('');
               }}
               className={`rounded-lg px-3 py-1.5 transition ${
                 mode === 'register' ? 'bg-white text-emerald-800 shadow-xs' : 'text-stone-600'
@@ -224,65 +341,264 @@ export default function AuthSection({ onAuthSuccess }) {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'register' && (
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Full Name *</label>
-              <div className="relative">
-                <User className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={role === 'farmer' ? 'e.g., Ramesh Babu' : 'e.g., Srinivas Rao'}
-                  className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+        {/* Firebase Google Sign-In */}
+        {mode !== 'forgot' && (
+          <div className="mb-4">
+            <button
+              type="button"
+              disabled={loading || !firebaseReady}
+              onClick={handleGoogleAuth}
+              className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-800 shadow-xs hover:bg-stone-50 disabled:opacity-50 transition"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
                 />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Mobile / Contact Number *</label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                <input
-                  type="tel"
-                  required
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="10-digit mobile number"
-                  className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
                 />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Password *</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                <input
-                  type="password"
-                  required
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="Enter password"
-                  className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
                 />
-              </div>
-            </div>
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                />
+              </svg>
+              {firebaseReady
+                ? `Continue with Google (${role === 'farmer' ? 'Farmer' : 'Shop Owner'})`
+                : 'Google Sign-In (Add Firebase Config to Enable)'}
+            </button>
           </div>
+        )}
 
-          {mode === 'register' && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Auth Method Switch: Mobile Phone vs Firebase Email */}
+        <div className="flex items-center gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMethod('phone');
+              setError('');
+              setInfoMsg('');
+            }}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+              authMethod === 'phone'
+                ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            <Phone className="h-3.5 w-3.5" />
+            Mobile Phone
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMethod('email');
+              setError('');
+              setInfoMsg('');
+            }}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+              authMethod === 'email'
+                ? 'border-amber-500 bg-amber-50 text-amber-900'
+                : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5 text-amber-600" />
+            Firebase Email &amp; Password
+          </button>
+        </div>
+
+        {authMethod === 'email' && !firebaseReady && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            Firebase Web Config (`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`) is not configured yet. Add it in your environment variables to activate Firebase Email &amp; Google sign-in.
+          </div>
+        )}
+
+        {mode === 'forgot' ? (
+          <form onSubmit={handleForgotSubmit} className="space-y-4">
+            {authMethod === 'email' ? (
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Registered Email Address *</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                  <input
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    placeholder="name@example.com"
+                    className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Registered Mobile Number *</label>
+                    <div className="relative">
+                      <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type="tel"
+                        required
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder="10-digit mobile number"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Registered Full Name or Email *</label>
+                    <div className="relative">
+                      <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type="text"
+                        required
+                        value={form.verifyValue}
+                        onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
+                        placeholder="Full name or email used at signup"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">New Password (min 6 chars) *</label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={form.newPassword}
+                        onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+                        placeholder="Enter new password"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-10 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-2.5 text-stone-400 hover:text-stone-700"
+                      >
+                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Confirm New Password *</label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={form.confirmPassword}
+                        onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                        placeholder="Re-enter new password"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-10 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-2.5 text-stone-400 hover:text-stone-700"
+                      >
+                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {infoMsg && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                {infoMsg}
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                {error}
+              </div>
+            )}
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setInfoMsg('');
+                }}
+                className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+              >
+                ← Back to Sign In
+              </button>
+              <button
+                type="submit"
+                disabled={loading || (authMethod === 'email' && !firebaseReady)}
+                className="flex-1 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
+              >
+                {loading
+                  ? 'Updating...'
+                  : authMethod === 'email'
+                    ? 'Send Password Reset Email'
+                    : 'Change Password'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Full Name *</label>
+                <div className="relative">
+                  <User className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder={role === 'farmer' ? 'e.g., Ramesh Babu' : 'e.g., Srinivas Rao'}
+                    className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {authMethod === 'phone' ? (
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Email (Optional)</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Mobile / Contact Number *</label>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                    <input
+                      type="tel"
+                      required
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="10-digit mobile number"
+                      className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Email Address (Firebase) *</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
                       type="email"
+                      required
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       placeholder="name@example.com"
@@ -290,71 +606,152 @@ export default function AuthSection({ onAuthSuccess }) {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Village / Town / Area</label>
-                  <div className="relative">
-                    <MapPin className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                    <input
-                      type="text"
-                      value={form.location_name}
-                      onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                      placeholder="Village or Town"
-                      className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
+              )}
 
-              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-stone-700">Set Location Coordinates (for Nearby Shops)</span>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-stone-700">Password *</label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        setError('');
+                        setInfoMsg('');
+                      }}
+                      className="text-[11px] font-bold text-emerald-700 hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="Enter password"
+                    className="w-full rounded-xl border border-stone-300 pl-10 pr-10 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
                   <button
                     type="button"
-                    onClick={handleDetectLocation}
-                    className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-200"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-2.5 text-stone-400 hover:text-stone-700"
                   >
-                    📍 Use GPS Location
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {REGIONAL_PRESETS.map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => setForm({ ...form, location_name: p.label, latitude: p.lat, longitude: p.lng })}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition ${
-                        form.location_name === p.label
-                          ? 'bg-emerald-700 text-white border-emerald-700'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-emerald-400'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
               </div>
-            </>
-          )}
-
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
-              {error}
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
-          >
-            {loading
-              ? 'Please wait...'
-              : mode === 'login'
-                ? `Sign In to ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Portal`
-                : `Register ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Account`}
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
+            {mode === 'register' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {authMethod === 'phone' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Email (Optional)</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="email"
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="name@example.com"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Mobile Number (Optional)</label>
+                      <div className="relative">
+                        <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="tel"
+                          value={form.phone}
+                          onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                          placeholder="10-digit mobile number"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Village / Town / Area</label>
+                    <div className="relative">
+                      <MapPin className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type="text"
+                        value={form.location_name}
+                        onChange={(e) => setForm({ ...form, location_name: e.target.value })}
+                        placeholder="Village or Town"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-stone-700">Set Location Coordinates (for Nearby Shops)</span>
+                    <button
+                      type="button"
+                      onClick={handleDetectLocation}
+                      className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-200"
+                    >
+                      📍 Use GPS Location
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REGIONAL_PRESETS.map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => setForm({ ...form, location_name: p.label, latitude: p.lat, longitude: p.lng })}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition ${
+                          form.location_name === p.label
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-stone-700 border-stone-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {infoMsg && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                {infoMsg}
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading || (authMethod === 'email' && !firebaseReady)}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
+            >
+              {loading
+                ? 'Please wait...'
+                : mode === 'login'
+                  ? `Sign In to ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Portal`
+                  : `Register ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Account`}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

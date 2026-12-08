@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { KeyRound, Lock, Mail, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, X } from 'lucide-react';
 
 export default function PrivateAdminModal({ onClose, onAdminSuccess }) {
   const [step, setStep] = useState('code'); // 'code' -> 'credentials'
   const [accessKey, setAccessKey] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showCode, setShowCode] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -84,14 +86,22 @@ export default function PrivateAdminModal({ onClose, onAdminSuccess }) {
                 <div className="relative">
                   <KeyRound className="absolute left-3.5 top-3 h-4 w-4 text-emerald-400" />
                   <input
-                    type="password"
+                    type={showCode ? 'text' : 'password'}
                     autoFocus
                     required
                     value={accessKey}
                     onChange={(e) => setAccessKey(e.target.value)}
                     placeholder="Enter secret code"
-                    className="w-full rounded-xl border border-stone-700 bg-stone-950 pl-10 pr-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-stone-700 bg-stone-950 pl-10 pr-10 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowCode((v) => !v)}
+                    aria-label={showCode ? 'Hide code' : 'Show code'}
+                    className="absolute right-3 top-2.5 text-stone-400 hover:text-white"
+                  >
+                    {showCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -132,13 +142,21 @@ export default function PrivateAdminModal({ onClose, onAdminSuccess }) {
                 <div className="relative">
                   <Lock className="absolute left-3.5 top-3 h-4 w-4 text-emerald-400" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full rounded-xl border border-stone-700 bg-stone-950 pl-10 pr-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-stone-700 bg-stone-950 pl-10 pr-10 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-2.5 text-stone-400 hover:text-white"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
               </div>
 
