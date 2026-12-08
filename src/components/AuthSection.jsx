@@ -162,28 +162,6 @@ export default function AuthSection({ onAuthSuccess }) {
     }
   }
 
-  async function quickDemoLogin(demoRole) {
-    setError('');
-    setInfoMsg('');
-    setLoading(true);
-    try {
-      const creds =
-        demoRole === 'farmer'
-          ? { phone: '9876543210', password: 'farmer123', role: 'farmer' }
-          : { phone: '9848011122', password: 'shop123', role: 'shop_owner' };
-      const data = await apiFetch('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(creds),
-      });
-      setToken(data.token);
-      onAuthSuccess(data.user);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <div className="mx-auto max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left Intro Card */}
@@ -222,28 +200,6 @@ export default function AuthSection({ onAuthSuccess }) {
                   Register your shop with photos &amp; address, scan product barcodes to add stock, adjust quantities with + / −, and publish live.
                 </p>
               </div>
-            </div>
-          </div>
-
-          <div className="mt-6 pt-5 border-t border-white/15">
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200 mb-2.5">
-              Instant Demo Accounts (1-Click Preview)
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => quickDemoLogin('farmer')}
-                className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-stone-900 hover:bg-amber-300 transition shadow-sm"
-              >
-                Try as Farmer →
-              </button>
-              <button
-                type="button"
-                onClick={() => quickDemoLogin('shop_owner')}
-                className="rounded-xl bg-white px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-50 transition shadow-sm"
-              >
-                Try as Shop Owner →
-              </button>
             </div>
           </div>
         </div>
