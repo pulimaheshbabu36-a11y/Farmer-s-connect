@@ -392,6 +392,20 @@ export function createPublicApp({ isServerless = false } = {}) {
     res.json({ user: req.user });
   });
 
+  // Self-service account deletion (required by Google Play Store policy)
+  app.delete(
+    '/api/auth/account',
+    requireUser(),
+    wrap(async (req, res) => {
+      const userId = req.user.id;
+      const userName = req.user.name;
+      const userRole = req.user.role;
+      await dbRun(`DELETE FROM users WHERE id = ?`, [userId]);
+      await logActivity(userRole, userName, 'account_deleted', `User deleted their own account (#${userId})`);
+      res.json({ deleted: true });
+    })
+  );
+
   app.put(
     '/api/auth/profile',
     requireUser(),

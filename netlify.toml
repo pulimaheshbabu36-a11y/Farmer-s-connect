@@ -7,6 +7,16 @@
   node_bundler = "esbuild"
   external_node_modules = ["express", "@neondatabase/serverless", "ws"]
 
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
 [[redirects]]
   force = true
   from = "/api/*"

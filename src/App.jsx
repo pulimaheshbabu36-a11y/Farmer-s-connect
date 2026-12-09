@@ -81,6 +81,22 @@ export default function App() {
     setUser(null);
   }
 
+  async function handleDeleteOwnAccount() {
+    if (
+      !window.confirm(
+        'Permanently delete your Farmer\'s Connect account and all your shop/product/query data? This cannot be undone.'
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiFetch('/api/auth/account', { method: 'DELETE' });
+      handleLogout();
+    } catch (err) {
+      window.alert(err.message || 'Could not delete account.');
+    }
+  }
+
   function handleAdminLogout() {
     sessionStorage.removeItem('fc_owner_admin_token');
     setAdminSession(null);
@@ -181,16 +197,30 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-stone-200 bg-white py-5 text-center text-xs text-stone-500">
-        Farmer&apos;s Connect — Helping farmers discover quality fertilizers, pesticides, and insecticides at nearby local shops.
+      <footer className="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <span>
+          Farmer&apos;s Connect — Helping farmers discover quality fertilizers, pesticides, and insecticides at nearby local shops.
+        </span>
+        <a href="/privacy.html" className="font-semibold text-stone-600 hover:text-emerald-700 hover:underline">
+          Privacy Policy
+        </a>
         {user && !adminSession && (
-          <button
-            type="button"
-            onClick={() => setShowFeedbackModal(true)}
-            className="ml-3 font-bold text-emerald-700 hover:underline"
-          >
-            Submit Query or Feedback
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setShowFeedbackModal(true)}
+              className="font-bold text-emerald-700 hover:underline"
+            >
+              Submit Query or Feedback
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteOwnAccount}
+              className="font-semibold text-red-600 hover:underline"
+            >
+              Delete Account
+            </button>
+          </>
         )}
       </footer>
 
