@@ -147,16 +147,24 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (!['farmer', 'shop_owner'].includes(role)) {
         return res.status(400).json({ error: 'Role must be farmer or shop_owner.' });
       }
-      if (!name || !phone || !password) {
-        return res.status(400).json({ error: 'Name, phone number, and password are required.' });
+      const cleanPhoneInput = phone ? String(phone).replace(/\s+/g, '') : '';
+      const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+      if (!name || !password || (!cleanPhoneInput && !cleanEmail)) {
+        return res.status(400).json({ error: 'Name, password, and either mobile number or email are required.' });
       }
-      const cleanPhone = String(phone).replace(/\s+/g, '');
-      if (cleanPhone.length < 8) {
+      if (cleanPhoneInput && cleanPhoneInput.length < 8) {
         return res.status(400).json({ error: 'Please enter a valid contact phone number.' });
       }
-      const existing = await dbGet(`SELECT id FROM users WHERE phone = ?`, [cleanPhone]);
-      if (existing) {
-        return res.status(409).json({ error: 'An account with this phone number already exists.' });
+      const finalPhone = cleanPhoneInput || `email:${cleanEmail}`;
+      const existingPhone = await dbGet(`SELECT id FROM users WHERE phone = ?`, [finalPhone]);
+      if (existingPhone) {
+        return res.status(409).json({ error: 'An account with this mobile number or email already exists.' });
+      }
+      if (cleanEmail) {
+        const existingEmail = await dbGet(`SELECT id FROM users WHERE LOWER(email) = ?`, [cleanEmail]);
+        if (existingEmail) {
+          return res.status(409).json({ error: 'An account with this email address already exists.' });
+        }
       }
 
       const now = new Date().toISOString();
@@ -169,8 +177,8 @@ export function createPublicApp({ isServerless = false } = {}) {
         [
           role,
           String(name).trim(),
-          cleanPhone,
-          email ? String(email).trim() : null,
+          finalPhone,
+          cleanEmail || null,
           hashPassword(String(password)),
           location_name ? String(location_name).trim() : 'Guntur Region',
           Number.isFinite(lat) ? lat : 16.4307,
@@ -185,7 +193,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       );
       const token = signToken({ userId: user.id, role: user.role }, false);
 
-      await logActivity(role, user.name, 'user_registered', `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} registered (${user.phone})`);
+      await logActivity(role, user.name, 'user_registered', `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} registered (${cleanEmail || finalPhone})`);
       res.status(201).json({ token, user });
     })
   );
@@ -194,18 +202,21 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/login',
     wrap(async (req, res) => {
-      const { phone, password, role } = req.body || {};
-      if (!phone || !password) {
-        return res.status(400).json({ error: 'Phone number and password are required.' });
+      const { phone, email, password, role } = req.body || {};
+      const cleanPhone = phone ? String(phone).replace(/\s+/g, '') : '';
+      const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+      if ((!cleanPhone && !cleanEmail) || !password) {
+        return res.status(400).json({ error: 'Mobile number or email and password are required.' });
       }
-      const cleanPhone = String(phone).replace(/\s+/g, '');
-      const user = await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
+      const user = cleanEmail
+        ? await dbGet(`SELECT * FROM users WHERE LOWER(email) = ?`, [cleanEmail])
+        : await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
       if (!user || !verifyPassword(String(password), user.password_hash)) {
-        return res.status(401).json({ error: 'Invalid phone number or password.' });
+        return res.status(401).json({ error: 'Invalid credentials or password.' });
       }
       if (role && user.role !== role) {
         return res.status(403).json({
-          error: `This phone number is registered as a ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'}. Please switch to the correct login tab.`,
+          error: `This account is registered as a ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'}. Please switch to the correct login tab.`,
         });
       }
       if (user.status !== 'active') {
@@ -228,27 +239,30 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Auth: Reset password for mobile-phone accounts (verifies phone + registered name or email)
+  // Auth: Reset password for mobile-phone or email accounts (verifies phone/email + registered name or email/phone)
   app.post(
     '/api/auth/reset-password',
     wrap(async (req, res) => {
-      const { phone, role, verifyValue, newPassword } = req.body || {};
-      if (!phone || !verifyValue || !newPassword) {
+      const { phone, email, role, verifyValue, newPassword } = req.body || {};
+      const cleanPhone = phone ? String(phone).replace(/\s+/g, '') : '';
+      const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+      if ((!cleanPhone && !cleanEmail) || !verifyValue || !newPassword) {
         return res.status(400).json({
-          error: 'Registered mobile number, registered name (or email), and new password are required.',
+          error: 'Registered mobile/email, verification name, and new password are required.',
         });
       }
       if (String(newPassword).length < 6) {
         return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
       }
-      const cleanPhone = String(phone).replace(/\s+/g, '');
-      const user = await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
+      const user = cleanEmail
+        ? await dbGet(`SELECT * FROM users WHERE LOWER(email) = ?`, [cleanEmail])
+        : await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
       if (!user) {
-        return res.status(404).json({ error: 'No account found with this mobile number.' });
+        return res.status(404).json({ error: 'No account found with that mobile number or email.' });
       }
       if (role && user.role !== role) {
         return res.status(403).json({
-          error: `This mobile number is registered under the ${
+          error: `This account is registered under the ${
             user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'
           } section.`,
         });
@@ -260,9 +274,10 @@ export function createPublicApp({ isServerless = false } = {}) {
       const verifyNorm = String(verifyValue).trim().toLowerCase();
       const nameMatch = user.name && user.name.trim().toLowerCase() === verifyNorm;
       const emailMatch = user.email && user.email.trim().toLowerCase() === verifyNorm;
-      if (!nameMatch && !emailMatch) {
+      const phoneMatch = user.phone && user.phone.trim().toLowerCase() === verifyNorm;
+      if (!nameMatch && !emailMatch && !phoneMatch) {
         return res.status(403).json({
-          error: 'Registered full name or email did not match our records for this mobile number.',
+          error: 'Registered full name or contact info did not match our records.',
         });
       }
 
@@ -270,7 +285,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         hashPassword(String(newPassword)),
         user.id,
       ]);
-      await logActivity(user.role, user.name, 'password_reset', `Password changed for ${user.phone}`);
+      await logActivity(user.role, user.name, 'password_reset', `Password changed for ${user.email || user.phone}`);
       res.json({ ok: true, message: 'Password updated successfully! You can now sign in with your new password.' });
     })
   );

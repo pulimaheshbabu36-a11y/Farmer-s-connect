@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Flame, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { apiFetch, REGIONAL_PRESETS, setToken } from '../api';
 import {
   formatFirebaseError,
@@ -98,7 +98,7 @@ export default function AuthSection({ onAuthSuccess }) {
     setInfoMsg('');
     setLoading(true);
     try {
-      if (authMethod === 'email') {
+      if (authMethod === 'email' && firebaseReady) {
         if (!form.email.trim()) {
           throw new Error('Enter your registered email address.');
         }
@@ -111,7 +111,8 @@ export default function AuthSection({ onAuthSuccess }) {
         const res = await apiFetch('/api/auth/reset-password', {
           method: 'POST',
           body: JSON.stringify({
-            phone: form.phone,
+            phone: authMethod === 'phone' ? form.phone : undefined,
+            email: authMethod === 'email' ? form.email : undefined,
             role,
             verifyValue: form.verifyValue,
             newPassword: form.newPassword,
@@ -134,7 +135,7 @@ export default function AuthSection({ onAuthSuccess }) {
     setInfoMsg('');
     setLoading(true);
     try {
-      if (authMethod === 'email') {
+      if (authMethod === 'email' && firebaseReady) {
         if (!form.email.trim()) throw new Error('Email address is required.');
         const res =
           mode === 'register'
@@ -148,7 +149,12 @@ export default function AuthSection({ onAuthSuccess }) {
       const payload =
         mode === 'register'
           ? { ...form, role }
-          : { phone: form.phone, password: form.password, role };
+          : {
+              phone: authMethod === 'phone' ? form.phone : undefined,
+              email: authMethod === 'email' ? form.email : undefined,
+              password: form.password,
+              role,
+            };
       const data = await apiFetch(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -261,7 +267,7 @@ export default function AuthSection({ onAuthSuccess }) {
                   ? 'Send a Firebase password reset link to your email.'
                   : 'Verify your registered mobile number & name/email to set a new password.'
                 : mode === 'login'
-                  ? 'Sign in with Google, Firebase Email, or your registered mobile number.'
+                  ? 'Sign in with your mobile number or email address.'
                   : role === 'farmer'
                     ? 'Register to browse categories and discover nearby agricultural shops.'
                     : 'Register your shop owner account to list and publish products.'}
@@ -297,12 +303,12 @@ export default function AuthSection({ onAuthSuccess }) {
           </div>
         </div>
 
-        {/* Firebase Google Sign-In */}
-        {mode !== 'forgot' && (
+        {/* Firebase Google Sign-In (shown automatically when Firebase config is active) */}
+        {mode !== 'forgot' && firebaseReady && (
           <div className="mb-4">
             <button
               type="button"
-              disabled={loading || !firebaseReady}
+              disabled={loading}
               onClick={handleGoogleAuth}
               className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-800 shadow-xs hover:bg-stone-50 disabled:opacity-50 transition"
             >
@@ -324,14 +330,12 @@ export default function AuthSection({ onAuthSuccess }) {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              {firebaseReady
-                ? `Continue with Google (${role === 'farmer' ? 'Farmer' : 'Shop Owner'})`
-                : 'Google Sign-In (Add Firebase Config to Enable)'}
+              {`Continue with Google (${role === 'farmer' ? 'Farmer' : 'Shop Owner'})`}
             </button>
           </div>
         )}
 
-        {/* Auth Method Switch: Mobile Phone vs Firebase Email */}
+        {/* Auth Method Switch: Mobile Phone vs Email & Password */}
         <div className="flex items-center gap-2 mb-4">
           <button
             type="button"
@@ -358,24 +362,18 @@ export default function AuthSection({ onAuthSuccess }) {
             }}
             className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
               authMethod === 'email'
-                ? 'border-amber-500 bg-amber-50 text-amber-900'
+                ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
                 : 'border-stone-200 text-stone-600 hover:bg-stone-50'
             }`}
           >
-            <Flame className="h-3.5 w-3.5 text-amber-600" />
-            Firebase Email &amp; Password
+            <Mail className="h-3.5 w-3.5" />
+            Email &amp; Password
           </button>
         </div>
 
-        {authMethod === 'email' && !firebaseReady && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-            Firebase Web Config (`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`) is not configured yet. Add it in your environment variables to activate Firebase Email &amp; Google sign-in.
-          </div>
-        )}
-
         {mode === 'forgot' ? (
           <form onSubmit={handleForgotSubmit} className="space-y-4">
-            {authMethod === 'email' ? (
+            {authMethod === 'email' && firebaseReady ? (
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">Registered Email Address *</label>
                 <div className="relative">
@@ -393,22 +391,39 @@ export default function AuthSection({ onAuthSuccess }) {
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Registered Mobile Number *</label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                      <input
-                        type="tel"
-                        required
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder="10-digit mobile number"
-                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                      />
+                  {authMethod === 'phone' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Registered Mobile Number *</label>
+                      <div className="relative">
+                        <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="tel"
+                          required
+                          value={form.phone}
+                          onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                          placeholder="10-digit mobile number"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Registered Email Address *</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="email"
+                          required
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="name@example.com"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Registered Full Name or Email *</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Registered Full Name *</label>
                     <div className="relative">
                       <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                       <input
@@ -416,7 +431,7 @@ export default function AuthSection({ onAuthSuccess }) {
                         required
                         value={form.verifyValue}
                         onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
-                        placeholder="Full name or email used at signup"
+                        placeholder="Full name used at signup"
                         className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
@@ -501,12 +516,12 @@ export default function AuthSection({ onAuthSuccess }) {
               </button>
               <button
                 type="submit"
-                disabled={loading || (authMethod === 'email' && !firebaseReady)}
+                disabled={loading}
                 className="flex-1 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
               >
                 {loading
                   ? 'Updating...'
-                  : authMethod === 'email'
+                  : authMethod === 'email' && firebaseReady
                     ? 'Send Password Reset Email'
                     : 'Change Password'}
               </button>
@@ -549,7 +564,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Email Address (Firebase) *</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Email Address *</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
@@ -696,7 +711,7 @@ export default function AuthSection({ onAuthSuccess }) {
 
             <button
               type="submit"
-              disabled={loading || (authMethod === 'email' && !firebaseReady)}
+              disabled={loading}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
             >
               {loading
