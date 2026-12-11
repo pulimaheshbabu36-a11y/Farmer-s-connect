@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
-import { apiFetch, REGIONAL_PRESETS, setToken } from '../api';
+import {
+  apiFetch,
+  REGIONAL_PRESETS,
+  setToken,
+  saveRememberedAccount,
+  getRememberedAccount,
+  clearRememberedAccount,
+} from '../api';
 import {
   formatFirebaseError,
   initFirebaseAuth,
@@ -18,6 +25,8 @@ export default function AuthSection({ onAuthSuccess }) {
 
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberedAccount, setRememberedAccount] = useState(() => getRememberedAccount());
 
   const [form, setForm] = useState({
     name: '',
@@ -39,6 +48,21 @@ export default function AuthSection({ onAuthSuccess }) {
     initFirebaseAuth().then(({ enabled }) => {
       setFirebaseReady(enabled);
     });
+    const saved = getRememberedAccount();
+    if (saved) {
+      setRememberedAccount(saved);
+      if (saved.role === 'farmer' || saved.role === 'shop_owner') {
+        setRole(saved.role);
+      }
+      if (saved.authMethod === 'email' || saved.authMethod === 'phone') {
+        setAuthMethod(saved.authMethod);
+      }
+      setForm((prev) => ({
+        ...prev,
+        phone: saved.phone || prev.phone,
+        email: saved.email || prev.email,
+      }));
+    }
   }, []);
 
   function handleDetectLocation() {
@@ -61,6 +85,22 @@ export default function AuthSection({ onAuthSuccess }) {
     );
   }
 
+  function applyRememberedPersistence(user) {
+    if (rememberMe && user) {
+      const saved = saveRememberedAccount({
+        name: user.name || form.name,
+        role: user.role || role,
+        authMethod: user.email && authMethod === 'email' ? 'email' : authMethod,
+        phone: user.phone || (authMethod === 'phone' ? form.phone : ''),
+        email: user.email || (authMethod === 'email' ? form.email : ''),
+      });
+      setRememberedAccount(saved);
+    } else {
+      clearRememberedAccount();
+      setRememberedAccount(null);
+    }
+  }
+
   async function exchangeFirebaseToken(idToken, extraName = '') {
     const data = await apiFetch('/api/auth/firebase', {
       method: 'POST',
@@ -72,9 +112,11 @@ export default function AuthSection({ onAuthSuccess }) {
         location_name: form.location_name,
         latitude: form.latitude,
         longitude: form.longitude,
+        rememberMe,
       }),
     });
-    setToken(data.token);
+    setToken(data.token, rememberMe);
+    applyRememberedPersistence(data.user);
     onAuthSuccess(data.user);
   }
 
@@ -148,18 +190,20 @@ export default function AuthSection({ onAuthSuccess }) {
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         mode === 'register'
-          ? { ...form, role }
+          ? { ...form, role, rememberMe }
           : {
               phone: authMethod === 'phone' ? form.phone : undefined,
               email: authMethod === 'email' ? form.email : undefined,
               password: form.password,
               role,
+              rememberMe,
             };
       const data = await apiFetch(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      setToken(data.token);
+      setToken(data.token, rememberMe);
+      applyRememberedPersistence(data.user);
       onAuthSuccess(data.user);
     } catch (err) {
       setError(err?.code ? formatFirebaseError(err) : err.message);
@@ -490,6 +534,21 @@ export default function AuthSection({ onAuthSuccess }) {
               </>
             )}
 
+            <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+              />
+              <span className="text-xs leading-snug">
+                <span className="block font-bold text-stone-800">Remember this account for 30 days</span>
+                <span className="block text-[11px] text-stone-500">
+                  Keeps your sign-in active and pre-fills your account details on this device for 30 days.
+                </span>
+              </span>
+            </label>
+
             {infoMsg && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
                 {infoMsg}
@@ -529,6 +588,30 @@ export default function AuthSection({ onAuthSuccess }) {
           </form>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'login' && rememberedAccount && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="font-bold text-emerald-900 truncate">
+                    Remembered for 30 days: {rememberedAccount.name || rememberedAccount.email || rememberedAccount.phone}
+                  </div>
+                  <div className="text-[11px] text-emerald-700 truncate">
+                    {rememberedAccount.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} •{' '}
+                    {rememberedAccount.email || rememberedAccount.phone}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearRememberedAccount();
+                    setRememberedAccount(null);
+                    setForm((prev) => ({ ...prev, phone: '', email: '', password: '' }));
+                  }}
+                  className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition"
+                >
+                  Forget
+                </button>
+              </div>
+            )}
             {mode === 'register' && (
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">Full Name *</label>
@@ -696,6 +779,21 @@ export default function AuthSection({ onAuthSuccess }) {
                 </div>
               </>
             )}
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+              />
+              <span className="text-xs leading-snug">
+                <span className="block font-bold text-stone-800">Remember this account for 30 days</span>
+                <span className="block text-[11px] text-stone-500">
+                  Keeps your sign-in active and pre-fills your account details on this device for 30 days.
+                </span>
+              </span>
+            </label>
 
             {infoMsg && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">

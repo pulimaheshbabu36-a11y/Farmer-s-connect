@@ -1,12 +1,69 @@
 const TOKEN_KEY = 'fc_user_token';
+const TOKEN_EXP_KEY = 'fc_user_token_exp';
+const REMEMBERED_KEY = 'fc_remembered_account';
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+  const sessionTok = sessionStorage.getItem(TOKEN_KEY);
+  if (sessionTok) return sessionTok;
+
+  const localTok = localStorage.getItem(TOKEN_KEY) || '';
+  if (!localTok) return '';
+  const exp = Number(localStorage.getItem(TOKEN_EXP_KEY) || 0);
+  if (exp && Date.now() > exp) {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_EXP_KEY);
+    return '';
+  }
+  return localTok;
 }
 
-export function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+export function setToken(token, rememberMe = true) {
+  if (!token) {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_EXP_KEY);
+    return;
+  }
+  if (rememberMe) {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_EXP_KEY, String(Date.now() + THIRTY_DAYS_MS));
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_EXP_KEY);
+    sessionStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+export function saveRememberedAccount(account) {
+  if (!account) return;
+  localStorage.setItem(
+    REMEMBERED_KEY,
+    JSON.stringify({
+      ...account,
+      expiresAt: Date.now() + THIRTY_DAYS_MS,
+    })
+  );
+}
+
+export function getRememberedAccount() {
+  try {
+    const raw = localStorage.getItem(REMEMBERED_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed.expiresAt || Date.now() > parsed.expiresAt) {
+      localStorage.removeItem(REMEMBERED_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRememberedAccount() {
+  localStorage.removeItem(REMEMBERED_KEY);
 }
 
 export async function apiFetch(path, options = {}) {

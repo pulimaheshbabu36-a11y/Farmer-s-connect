@@ -143,7 +143,7 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/register',
     wrap(async (req, res) => {
-      const { role, name, phone, email, password, location_name, latitude, longitude } = req.body || {};
+      const { role, name, phone, email, password, location_name, latitude, longitude, rememberMe } = req.body || {};
       if (!['farmer', 'shop_owner'].includes(role)) {
         return res.status(400).json({ error: 'Role must be farmer or shop_owner.' });
       }
@@ -191,10 +191,16 @@ export function createPublicApp({ isServerless = false } = {}) {
         `SELECT id, role, name, phone, email, location_name, latitude, longitude, status, created_at FROM users WHERE id = ?`,
         [userId]
       );
-      const token = signToken({ userId: user.id, role: user.role }, false);
+      const rememberDays = rememberMe === false ? 1 : 30;
+      const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
 
       await logActivity(role, user.name, 'user_registered', `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} registered (${cleanEmail || finalPhone})`);
-      res.status(201).json({ token, user });
+      res.status(201).json({
+        token,
+        user,
+        rememberDays,
+        expiresAt: Date.now() + rememberDays * 24 * 60 * 60 * 1000,
+      });
     })
   );
 
@@ -202,7 +208,7 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/login',
     wrap(async (req, res) => {
-      const { phone, email, password, role } = req.body || {};
+      const { phone, email, password, role, rememberMe } = req.body || {};
       const cleanPhone = phone ? String(phone).replace(/\s+/g, '') : '';
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
       if ((!cleanPhone && !cleanEmail) || !password) {
@@ -222,7 +228,8 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
       }
-      const token = signToken({ userId: user.id, role: user.role }, false);
+      const rememberDays = rememberMe ? 30 : 1;
+      const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
       const safeUser = {
         id: user.id,
         role: user.role,
@@ -235,7 +242,12 @@ export function createPublicApp({ isServerless = false } = {}) {
         status: user.status,
         created_at: user.created_at,
       };
-      res.json({ token, user: safeUser });
+      res.json({
+        token,
+        user: safeUser,
+        rememberDays,
+        expiresAt: Date.now() + rememberDays * 24 * 60 * 60 * 1000,
+      });
     })
   );
 
@@ -294,7 +306,7 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/firebase',
     wrap(async (req, res) => {
-      const { idToken, role, name, phone, location_name, latitude, longitude } = req.body || {};
+      const { idToken, role, name, phone, location_name, latitude, longitude, rememberMe } = req.body || {};
       const expectedProjectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
       let decoded;
       try {
@@ -371,7 +383,8 @@ export function createPublicApp({ isServerless = false } = {}) {
         );
       }
 
-      const token = signToken({ userId: user.id, role: user.role }, false);
+      const rememberDays = rememberMe === false ? 1 : 30;
+      const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
       const safeUser = {
         id: user.id,
         role: user.role,
@@ -384,7 +397,12 @@ export function createPublicApp({ isServerless = false } = {}) {
         status: user.status,
         created_at: user.created_at,
       };
-      res.json({ token, user: safeUser });
+      res.json({
+        token,
+        user: safeUser,
+        rememberDays,
+        expiresAt: Date.now() + rememberDays * 24 * 60 * 60 * 1000,
+      });
     })
   );
 

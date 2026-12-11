@@ -22,10 +22,11 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(originalHash, 'hex'));
 }
 
-export function signToken(payload, isAdmin = false) {
+export function signToken(payload, isAdmin = false, expiresInDays = 7) {
+  const days = Number.isFinite(Number(expiresInDays)) && Number(expiresInDays) > 0 ? Number(expiresInDays) : 7;
   const data = {
     ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+    exp: Date.now() + 1000 * 60 * 60 * 24 * days,
   };
   const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
   const sig = crypto
