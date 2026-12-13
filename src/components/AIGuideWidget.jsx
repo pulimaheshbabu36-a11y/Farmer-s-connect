@@ -514,7 +514,7 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
           type="button"
           onClick={() => onToggle(true)}
           aria-label="Open AI Website Guide"
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full bg-gradient-to-r from-emerald-700 to-green-800 px-4 py-3 text-white shadow-xl border-2 border-emerald-300/60 hover:scale-[1.03] active:scale-[0.98] transition cursor-pointer"
+          className="fixed bottom-20 right-4 sm:right-5 z-40 flex items-center gap-3 rounded-full bg-gradient-to-r from-emerald-700 to-green-800 px-4 py-3 text-white shadow-xl border-2 border-emerald-300/60 hover:scale-[1.03] active:scale-[0.98] transition cursor-pointer"
         >
           <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
             <Bot className="h-5 w-5" />
@@ -532,7 +532,7 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
         <div
           role="dialog"
           aria-label={ui.title}
-          className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-3xl bg-white border border-emerald-200 shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
+          className="fixed bottom-20 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] max-w-md rounded-3xl bg-white border border-emerald-200 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-6.5rem)]"
         >
           {/* Header */}
           <div className="bg-gradient-to-r from-emerald-800 to-green-900 px-4 py-3.5 text-white flex items-start justify-between gap-3">
