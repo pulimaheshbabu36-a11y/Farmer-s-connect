@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { useLanguage } from '../i18n';
 import {
   apiFetch,
   REGIONAL_PRESETS,
@@ -18,6 +19,7 @@ import {
 } from '../firebase';
 
 export default function AuthSection({ onAuthSuccess }) {
+  const { t } = useLanguage();
   const [role, setRole] = useState('farmer'); // 'farmer' | 'shop_owner' ONLY
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [authMethod, setAuthMethod] = useState('phone'); // 'phone' | 'email' (Firebase Email/Password)
@@ -225,10 +227,10 @@ export default function AuthSection({ onAuthSuccess }) {
             />
             <div>
               <span className="inline-block rounded-full bg-amber-400/20 px-3 py-0.5 text-xs font-bold text-amber-200 border border-amber-300/30">
-                Agricultural Marketplace
+                {t('agriMarketplace')}
               </span>
               <h1 className="text-2xl font-extrabold tracking-tight mt-1">Farmer&apos;s Connect</h1>
-              <p className="text-xs text-emerald-100">Connecting Farmers &amp; Local Agri Shops</p>
+              <p className="text-xs text-emerald-100">{t('connectingTagline')}</p>
             </div>
           </div>
 
@@ -236,19 +238,15 @@ export default function AuthSection({ onAuthSuccess }) {
             <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
               <Sprout className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold">For Farmers</div>
-                <p className="text-xs text-emerald-100/90">
-                  Browse Fertilizers, Pesticides &amp; Insecticides, locate nearest shops, verify net weight &amp; stock, and call or check delivery.
-                </p>
+                <div className="font-bold">{t('forFarmers')}</div>
+                <p className="text-xs text-emerald-100/90">{t('forFarmersDesc')}</p>
               </div>
             </div>
             <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
               <Store className="h-5 w-5 text-emerald-300 shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold">For Shop Owners</div>
-                <p className="text-xs text-emerald-100/90">
-                  Register your shop with photos &amp; address, scan product barcodes to add stock, adjust quantities with + / −, and publish live.
-                </p>
+                <div className="font-bold">{t('forShopOwners')}</div>
+                <p className="text-xs text-emerald-100/90">{t('forShopOwnersDesc')}</p>
               </div>
             </div>
           </div>
@@ -272,7 +270,7 @@ export default function AuthSection({ onAuthSuccess }) {
             }`}
           >
             <Sprout className="h-5 w-5" />
-            Farmer Section
+            {t('farmerSection')}
           </button>
           <button
             type="button"
@@ -287,7 +285,7 @@ export default function AuthSection({ onAuthSuccess }) {
             }`}
           >
             <Store className="h-5 w-5" />
-            Shop Owner Section
+            {t('shopOwnerSection')}
           </button>
         </div>
 
@@ -295,13 +293,16 @@ export default function AuthSection({ onAuthSuccess }) {
           <div>
             <h2 className="text-xl font-extrabold text-stone-900">
               {mode === 'forgot'
-                ? 'Change / Reset Password'
+                ? t('resetPasswordTitle')
                 : mode === 'login'
-                  ? 'Sign In'
-                  : 'Create Account'}{' '}
+                  ? t('signIn')
+                  : t('createAccount')}{' '}
               {mode !== 'forgot' && (
                 <>
-                  as <span className="text-emerald-700">{role === 'farmer' ? 'Farmer' : 'Shop Owner'}</span>
+                  {t('asWord')}{' '}
+                  <span className="text-emerald-700">
+                    {role === 'farmer' ? t('farmerWord') : t('shopOwnerWord')}
+                  </span>
                 </>
               )}
             </h2>
@@ -311,10 +312,10 @@ export default function AuthSection({ onAuthSuccess }) {
                   ? 'Send a Firebase password reset link to your email.'
                   : 'Verify your registered mobile number & name/email to set a new password.'
                 : mode === 'login'
-                  ? 'Sign in with your mobile number or email address.'
+                  ? t('loginSub')
                   : role === 'farmer'
-                    ? 'Register to browse categories and discover nearby agricultural shops.'
-                    : 'Register your shop owner account to list and publish products.'}
+                    ? t('registerFarmerSub')
+                    : t('registerShopSub')}
             </p>
           </div>
           <div className="flex rounded-xl bg-stone-100 p-1 text-xs font-bold">
@@ -329,7 +330,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 mode === 'login' ? 'bg-white text-emerald-800 shadow-xs' : 'text-stone-600'
               }`}
             >
-              Login
+              {t('loginTab')}
             </button>
             <button
               type="button"
@@ -342,7 +343,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 mode === 'register' ? 'bg-white text-emerald-800 shadow-xs' : 'text-stone-600'
               }`}
             >
-              Register
+              {t('registerTab')}
             </button>
           </div>
         </div>
@@ -394,24 +395,24 @@ export default function AuthSection({ onAuthSuccess }) {
                 : 'border-stone-200 text-stone-600 hover:bg-stone-50'
             }`}
           >
-            <Phone className="h-3.5 w-3.5" />
-            Mobile Phone
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMethod('email');
-              setError('');
-              setInfoMsg('');
-            }}
-            className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
-              authMethod === 'email'
-                ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
-                : 'border-stone-200 text-stone-600 hover:bg-stone-50'
-            }`}
-          >
-            <Mail className="h-3.5 w-3.5" />
-            Email &amp; Password
+              <Phone className="h-3.5 w-3.5" />
+              {t('mobilePhoneTab')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMethod('email');
+                setError('');
+                setInfoMsg('');
+              }}
+              className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+                authMethod === 'email'
+                  ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                  : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              {t('emailPasswordTab')}
           </button>
         </div>
 
@@ -614,7 +615,7 @@ export default function AuthSection({ onAuthSuccess }) {
             )}
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Full Name *</label>
+                <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
                 <div className="relative">
                   <User className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                   <input
@@ -632,7 +633,7 @@ export default function AuthSection({ onAuthSuccess }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {authMethod === 'phone' ? (
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Mobile / Contact Number *</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileNumber')}</label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
@@ -647,7 +648,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Email Address *</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailAddress')}</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
@@ -664,7 +665,7 @@ export default function AuthSection({ onAuthSuccess }) {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-stone-700">Password *</label>
+                  <label className="block text-xs font-bold text-stone-700">{t('passwordLabel')}</label>
                   {mode === 'login' && (
                     <button
                       type="button"
@@ -675,7 +676,7 @@ export default function AuthSection({ onAuthSuccess }) {
                       }}
                       className="text-[11px] font-bold text-emerald-700 hover:underline"
                     >
-                      Forgot password?
+                      {t('forgotPassword')}
                     </button>
                   )}
                 </div>
@@ -707,7 +708,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {authMethod === 'phone' ? (
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Email (Optional)</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailOptional')}</label>
                       <div className="relative">
                         <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                         <input
@@ -721,7 +722,7 @@ export default function AuthSection({ onAuthSuccess }) {
                     </div>
                   ) : (
                     <div>
-                      <label className="block text-xs font-bold text-stone-700 mb-1">Mobile Number (Optional)</label>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileOptional')}</label>
                       <div className="relative">
                         <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                         <input
@@ -735,14 +736,14 @@ export default function AuthSection({ onAuthSuccess }) {
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">Village / Town / Area</label>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">{t('villageTown')}</label>
                     <div className="relative">
                       <MapPin className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                       <input
                         type="text"
                         value={form.location_name}
                         onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                        placeholder="Village or Town"
+                        placeholder={t('villageTown')}
                         className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
@@ -751,13 +752,13 @@ export default function AuthSection({ onAuthSuccess }) {
 
                 <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-stone-700">Set Location Coordinates (for Nearby Shops)</span>
+                    <span className="text-xs font-bold text-stone-700">{t('setLocationCoords')}</span>
                     <button
                       type="button"
                       onClick={handleDetectLocation}
                       className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-200"
                     >
-                      📍 Use GPS Location
+                      📍 {t('useGpsLocation')}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -788,10 +789,8 @@ export default function AuthSection({ onAuthSuccess }) {
                 className="mt-0.5 h-4 w-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
               />
               <span className="text-xs leading-snug">
-                <span className="block font-bold text-stone-800">Remember this account for 30 days</span>
-                <span className="block text-[11px] text-stone-500">
-                  Keeps your sign-in active and pre-fills your account details on this device for 30 days.
-                </span>
+                <span className="block font-bold text-stone-800">{t('remember30Days')}</span>
+                <span className="block text-[11px] text-stone-500">{t('remember30DaysDesc')}</span>
               </span>
             </label>
 
@@ -813,10 +812,14 @@ export default function AuthSection({ onAuthSuccess }) {
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
             >
               {loading
-                ? 'Please wait...'
+                ? t('pleaseWait')
                 : mode === 'login'
-                  ? `Sign In to ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Portal`
-                  : `Register ${role === 'farmer' ? 'Farmer' : 'Shop Owner'} Account`}
+                  ? role === 'farmer'
+                    ? t('signInFarmerBtn')
+                    : t('signInShopBtn')
+                  : role === 'farmer'
+                    ? t('registerFarmerBtn')
+                    : t('registerShopBtn')}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>

@@ -17,6 +17,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
+import { useLanguage } from '../i18n';
 
 const CATEGORY_ICONS = {
   fertilizers: Sprout,
@@ -25,6 +26,7 @@ const CATEGORY_ICONS = {
 };
 
 export default function FarmerDashboard({ user }) {
+  const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState(''); // '' | 'fertilizers' | 'pesticides' | 'insecticides'
   const [viewMode, setViewMode] = useState('shops'); // 'shops' | 'products'
   const [search, setSearch] = useState('');
@@ -148,11 +150,9 @@ export default function FarmerDashboard({ user }) {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-extrabold text-stone-900">
-              Welcome, {user.name} — Find Products &amp; Nearby Shops
+              {t('welcomeWord')}, {user.name} — {t('farmerDashTitle')}
             </h2>
-            <p className="text-xs text-stone-600 mt-0.5">
-              Select a category, compare nearby shops by distance, verify net weight &amp; stock, and call or check delivery.
-            </p>
+            <p className="text-xs text-stone-600 mt-0.5">{t('farmerDashSub')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -166,7 +166,7 @@ export default function FarmerDashboard({ user }) {
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
             >
               <Navigation className="h-3.5 w-3.5" />
-              Use My GPS
+              {t('useMyGps')}
             </button>
             <select
               value={location.label}
@@ -176,7 +176,7 @@ export default function FarmerDashboard({ user }) {
               }}
               className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700"
             >
-              <option value={location.label}>Change Area...</option>
+              <option value={location.label}>{t('changeArea')}</option>
               {REGIONAL_PRESETS.map((p) => (
                 <option key={p.label} value={p.label}>
                   {p.label}
@@ -193,7 +193,7 @@ export default function FarmerDashboard({ user }) {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search fertilizer, pesticide, insecticide, brand, or shop name..."
+              placeholder={t('searchPlaceholder')}
               className="w-full rounded-xl border border-stone-300 pl-10 pr-4 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
             />
           </div>
@@ -204,13 +204,13 @@ export default function FarmerDashboard({ user }) {
               onChange={(e) => setDeliveryOnly(e.target.checked)}
               className="h-4 w-4 accent-emerald-700"
             />
-            Delivery Available Only
+            {t('deliveryOnly')}
           </label>
           <button
             type="submit"
             className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800"
           >
-            Search Shops
+            {t('searchShopsBtn')}
           </button>
         </form>
       </div>
@@ -226,9 +226,9 @@ export default function FarmerDashboard({ user }) {
               : 'border-stone-200 bg-white text-stone-800 hover:border-emerald-400'
           }`}
         >
-          <div className="text-xs font-bold uppercase tracking-wider opacity-80">All Categories</div>
-          <div className="text-lg font-extrabold mt-1">All Agri Inputs</div>
-          <div className="text-xs opacity-85 mt-1">Show all nearby shops &amp; products</div>
+          <div className="text-xs font-bold uppercase tracking-wider opacity-80">{t('allCategories')}</div>
+          <div className="text-lg font-extrabold mt-1">{t('allAgriInputs')}</div>
+          <div className="text-xs opacity-85 mt-1">{t('allInputsDesc')}</div>
         </button>
 
         {Object.entries(CATEGORY_META).map(([key, meta]) => {
@@ -247,7 +247,7 @@ export default function FarmerDashboard({ user }) {
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-lg font-extrabold">{meta.label}</span>
+                <span className="text-lg font-extrabold">{t(key)}</span>
                 <Icon className="h-5 w-5 opacity-90" />
               </div>
               <p className={`text-xs mt-1 ${isActive ? 'text-white/90' : 'text-stone-500'}`}>{meta.desc}</p>
@@ -269,7 +269,7 @@ export default function FarmerDashboard({ user }) {
               viewMode === 'shops' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            📍 Nearby Shops ({shops.length})
+            📍 {t('nearbyShopsTab')} ({shops.length})
           </button>
           <button
             type="button"
@@ -278,24 +278,22 @@ export default function FarmerDashboard({ user }) {
               viewMode === 'products' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            📦 Products List ({products.length})
+            📦 {t('productsListTab')} ({products.length})
           </button>
         </div>
         <span className="text-xs text-stone-500">
-          Sorted nearest to <strong>{location.label}</strong>
+          {t('sortedNearest')} <strong>{location.label}</strong>
         </span>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-stone-500">Finding nearby shops and products...</div>
+        <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
       ) : viewMode === 'shops' ? (
         shops.length === 0 ? (
           <div className="rounded-3xl bg-white border border-stone-200 p-10 text-center space-y-2">
             <XCircle className="h-10 w-10 text-amber-500 mx-auto" />
-            <h3 className="font-bold text-stone-900">No Matching Products Found in Nearby Shops</h3>
-            <p className="text-sm text-stone-500">
-              Try clearing your search filter, selecting All Categories, or disabling &ldquo;Delivery Available Only&rdquo;.
-            </p>
+            <h3 className="font-bold text-stone-900">{t('noMatchingTitle')}</h3>
+            <p className="text-sm text-stone-500">{t('noMatchingDesc')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

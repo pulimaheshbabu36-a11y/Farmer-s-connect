@@ -16,9 +16,11 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer } from '../api';
+import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 
 export default function ShopOwnerDashboard({ user }) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState('inventory'); // 'inventory' | 'profile' | 'inquiries'
   const [shop, setShop] = useState(null);
   const [products, setProducts] = useState([]);
@@ -343,7 +345,7 @@ export default function ShopOwnerDashboard({ user }) {
       : products.filter((p) => p.category === activeCategoryFilter);
 
   if (loading) {
-    return <div className="py-16 text-center text-stone-500">Loading your shop dashboard...</div>;
+    return <div className="py-16 text-center text-stone-500">{t('loadingShop')}</div>;
   }
 
   return (
@@ -365,7 +367,7 @@ export default function ShopOwnerDashboard({ user }) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-extrabold text-stone-900">
-                {shop ? shop.shop_name : 'Complete Your Shop Profile'}
+                {shop ? shop.shop_name : t('completeShopTitle')}
               </h2>
               {shop && (
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
@@ -378,7 +380,7 @@ export default function ShopOwnerDashboard({ user }) {
                 ? `📍 ${shop.address}, ${shop.city} • 📞 ${shop.contact_number} • ${
                     shop.delivery_available ? '🚚 Delivery Available' : '🏪 Pickup Only'
                   }`
-                : 'Step 1: Add your shop contact info, address, and shop photos so farmers can find you.'}
+                : t('completeShopSub')}
             </p>
           </div>
         </div>
@@ -393,7 +395,7 @@ export default function ShopOwnerDashboard({ user }) {
                 : 'bg-stone-100 text-stone-700 hover:bg-stone-200 disabled:opacity-40'
             }`}
           >
-            Products &amp; Barcode ({products.length})
+            {t('tabInventory')} ({products.length})
           </button>
           <button
             onClick={() => setTab('profile')}
@@ -401,7 +403,7 @@ export default function ShopOwnerDashboard({ user }) {
               tab === 'profile' ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
             }`}
           >
-            Shop Profile &amp; Photos
+            {t('tabProfile')}
           </button>
           <button
             onClick={() => setTab('inquiries')}
@@ -409,7 +411,7 @@ export default function ShopOwnerDashboard({ user }) {
               tab === 'inquiries' ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
             }`}
           >
-            Farmer Inquiries ({inquiries.filter((i) => i.status === 'new').length})
+            {t('tabInquiries')} ({inquiries.filter((i) => i.status === 'new').length})
           </button>
         </div>
       </div>
@@ -430,10 +432,8 @@ export default function ShopOwnerDashboard({ user }) {
       {tab === 'profile' && (
         <form onSubmit={saveShopProfile} className="rounded-3xl bg-white border border-stone-200 p-6 shadow-sm space-y-5">
           <div className="border-b border-stone-200 pb-3">
-            <h3 className="text-lg font-extrabold text-stone-900">Shop Registration &amp; Profile</h3>
-            <p className="text-xs text-stone-500">
-              Farmers use your contact number, address, Google Maps pin, and shop photos to verify and reach your shop.
-            </p>
+            <h3 className="text-lg font-extrabold text-stone-900">{t('shopRegTitle')}</h3>
+            <p className="text-xs text-stone-500">{t('shopRegSub')}</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

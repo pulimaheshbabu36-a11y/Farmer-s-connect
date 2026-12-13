@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot } from 'lucide-react';
+import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
+import { INDIAN_LANGUAGES, LanguageProvider, useLanguage } from './i18n';
 import AuthSection from './components/AuthSection';
 import FarmerDashboard from './components/FarmerDashboard';
 import ShopOwnerDashboard from './components/ShopOwnerDashboard';
@@ -10,7 +11,8 @@ import AdminDashboard from './components/AdminDashboard';
 import FeedbackModal from './components/FeedbackModal';
 import AIGuideWidget from './components/AIGuideWidget';
 
-export default function App() {
+function AppContent() {
+  const { lang, setLang, t } = useLanguage();
   const [user, setUser] = useState(null);
   const [siteStatus, setSiteStatus] = useState({ maintenance_mode: false, announcement: '' });
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -133,12 +135,30 @@ export default function App() {
                 Farmer&apos;s Connect
               </div>
               <div className="text-[11px] font-semibold text-stone-500">
-                Fertilizers • Pesticides • Insecticides
+                {t('siteTagline')}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {!adminSession && (
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-bold text-emerald-950">
+                <Languages className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                <select
+                  aria-label="Select website language"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-emerald-950 focus:outline-none cursor-pointer"
+                >
+                  {INDIAN_LANGUAGES.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.nativeLabel} ({opt.englishLabel})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {!adminSession && !siteStatus.maintenance_mode && (
               <button
                 type="button"
@@ -146,7 +166,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
               >
                 <Bot className="h-3.5 w-3.5 text-amber-200" />
-                <span>AI Guide</span>
+                <span>{t('aiGuideBtn')}</span>
               </button>
             )}
 
@@ -160,7 +180,7 @@ export default function App() {
                   )}
                   <span>{user.name}</span>
                   <span className="text-emerald-600">
-                    ({user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'})
+                    ({user.role === 'shop_owner' ? t('shopOwnerWord') : t('farmerWord')})
                   </span>
                 </div>
                 <button
@@ -169,7 +189,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
                 >
                   <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
-                  Queries &amp; Feedback
+                  {t('queriesFeedback')}
                 </button>
                 <button
                   type="button"
@@ -177,7 +197,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  Sign Out
+                  {t('signOut')}
                 </button>
               </>
             )}
@@ -196,13 +216,11 @@ export default function App() {
         ) : siteStatus.maintenance_mode ? (
           <div className="mx-auto max-w-lg rounded-3xl bg-white border border-amber-300 p-8 text-center shadow-md space-y-3">
             <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />
-            <h2 className="text-xl font-extrabold text-stone-900">Website Temporarily Under Maintenance</h2>
-            <p className="text-sm text-stone-600">
-              Farmer&apos;s Connect is undergoing scheduled updates. Please check back again shortly.
-            </p>
+            <h2 className="text-xl font-extrabold text-stone-900">{t('maintenanceTitle')}</h2>
+            <p className="text-sm text-stone-600">{t('maintenanceDesc')}</p>
           </div>
         ) : checkingAuth ? (
-          <div className="py-20 text-center text-stone-500 text-sm">Loading Farmer&apos;s Connect...</div>
+          <div className="py-20 text-center text-stone-500 text-sm">{t('loadingApp')}</div>
         ) : !user ? (
           <AuthSection onAuthSuccess={(u) => setUser(u)} />
         ) : user.role === 'shop_owner' ? (
@@ -213,11 +231,9 @@ export default function App() {
       </main>
 
       <footer className="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-        <span>
-          Farmer&apos;s Connect — Helping farmers discover quality fertilizers, pesticides, and insecticides at nearby local shops.
-        </span>
+        <span>{t('footerText')}</span>
         <a href="/privacy.html" className="font-semibold text-stone-600 hover:text-emerald-700 hover:underline">
-          Privacy Policy
+          {t('privacyPolicy')}
         </a>
         {user && !adminSession && (
           <>
@@ -226,14 +242,14 @@ export default function App() {
               onClick={() => setShowFeedbackModal(true)}
               className="font-bold text-emerald-700 hover:underline"
             >
-              Submit Query or Feedback
+              {t('submitQuery')}
             </button>
             <button
               type="button"
               onClick={handleDeleteOwnAccount}
               className="font-semibold text-red-600 hover:underline"
             >
-              Delete Account
+              {t('deleteAccount')}
             </button>
           </>
         )}
@@ -262,5 +278,13 @@ export default function App() {
         />
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
   );
 }
