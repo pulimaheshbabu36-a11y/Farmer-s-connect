@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion } from 'lucide-react';
+import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import AuthSection from './components/AuthSection';
@@ -8,6 +8,7 @@ import ShopOwnerDashboard from './components/ShopOwnerDashboard';
 import PrivateAdminModal from './components/PrivateAdminModal';
 import AdminDashboard from './components/AdminDashboard';
 import FeedbackModal from './components/FeedbackModal';
+import AIGuideWidget from './components/AIGuideWidget';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -16,6 +17,7 @@ export default function App() {
 
   const [showAdminGate, setShowAdminGate] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showAiGuide, setShowAiGuide] = useState(false);
   const [adminSession, setAdminSession] = useState(() => {
     const token = sessionStorage.getItem('fc_owner_admin_token') || '';
     return token ? { token, user: null } : null;
@@ -136,37 +138,50 @@ export default function App() {
             </div>
           </div>
 
-          {user && !adminSession && (
-            <div className="flex items-center gap-3">
-              <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
-                {user.role === 'shop_owner' ? (
-                  <Store className="h-3.5 w-3.5 text-emerald-700" />
-                ) : (
-                  <Sprout className="h-3.5 w-3.5 text-emerald-700" />
-                )}
-                <span>{user.name}</span>
-                <span className="text-emerald-600">
-                  ({user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'})
-                </span>
-              </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {!adminSession && !siteStatus.maintenance_mode && (
               <button
                 type="button"
-                onClick={() => setShowFeedbackModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                onClick={() => setShowAiGuide(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
               >
-                <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
-                Queries &amp; Feedback
+                <Bot className="h-3.5 w-3.5 text-amber-200" />
+                <span>AI Guide</span>
               </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </button>
-            </div>
-          )}
+            )}
+
+            {user && !adminSession && (
+              <>
+                <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
+                  {user.role === 'shop_owner' ? (
+                    <Store className="h-3.5 w-3.5 text-emerald-700" />
+                  ) : (
+                    <Sprout className="h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                  <span>{user.name}</span>
+                  <span className="text-emerald-600">
+                    ({user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFeedbackModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                >
+                  <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
+                  Queries &amp; Feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -226,6 +241,10 @@ export default function App() {
 
       {showFeedbackModal && user && !adminSession && (
         <FeedbackModal user={user} onClose={() => setShowFeedbackModal(false)} />
+      )}
+
+      {!adminSession && !siteStatus.maintenance_mode && (
+        <AIGuideWidget user={user} isOpen={showAiGuide} onToggle={setShowAiGuide} />
       )}
 
       {showAdminGate && (

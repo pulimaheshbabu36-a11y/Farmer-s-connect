@@ -7,6 +7,7 @@ import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db
 import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer, verifyFirebaseIdToken } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
+import { generateGuideResponse } from './ai-guide.js';
 
 const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
 const rootDir = path.resolve(currentDir, '..');
@@ -1110,6 +1111,16 @@ export function createPublicApp({ isServerless = false } = {}) {
         [req.user.id]
       );
       res.json({ items });
+    })
+  );
+
+  // Public AI Guide endpoint (instructs farmers & shop owners in English, Telugu, or Hindi)
+  app.post(
+    '/api/ai-guide',
+    wrap(async (req, res) => {
+      const { message = '', language = 'en', role = 'guest', currentView = 'portal', history = [] } = req.body || {};
+      const result = await generateGuideResponse({ message, language, role, currentView, history });
+      res.json(result);
     })
   );
 
