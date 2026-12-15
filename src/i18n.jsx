@@ -22,6 +22,10 @@ const TRANSLATIONS = {
   en: {
     siteTagline: 'Fertilizers • Pesticides • Insecticides',
     aiGuideBtn: 'AI Guide',
+    installAppBtn: 'Install App',
+    installHintTitle: "Install Farmer's Connect App",
+    installHintAndroid: 'On Android Chrome / Edge: tap the ⋮ menu at the top-right and select "Install app" or "Add to Home screen".',
+    installHintIos: 'On iPhone / iPad Safari: tap Share (↑) at the bottom and select "Add to Home Screen".',
     queriesFeedback: 'Queries & Feedback',
     signOut: 'Sign Out',
     farmerWord: 'Farmer',

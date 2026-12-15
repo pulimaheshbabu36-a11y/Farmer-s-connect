@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages } from 'lucide-react';
+import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import { INDIAN_LANGUAGES, LanguageProvider, useLanguage } from './i18n';
@@ -20,6 +20,12 @@ function AppContent() {
   const [showAdminGate, setShowAdminGate] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showAiGuide, setShowAiGuide] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isStandalone, setIsStandalone] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  );
+  const [showInstallHint, setShowInstallHint] = useState(false);
   const [adminSession, setAdminSession] = useState(() => {
     const token = sessionStorage.getItem('fc_owner_admin_token') || '';
     return token ? { token, user: null } : null;
@@ -70,14 +76,39 @@ function AppContent() {
         setShowAdminGate(true);
       }
     };
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+      setShowInstallHint(false);
+    };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
+
+  async function handleInstallClick() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => null);
+      if (choice?.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    setShowInstallHint(true);
+  }
 
   function handleLogout() {
     firebaseSignOut();
@@ -159,6 +190,17 @@ function AppContent() {
               </label>
             )}
 
+            {!adminSession && !siteStatus.maintenance_mode && installPrompt && !isStandalone && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100 transition"
+              >
+                <Download className="h-3.5 w-3.5 text-emerald-700" />
+                <span>{t('installAppBtn')}</span>
+              </button>
+            )}
+
             {!adminSession && !siteStatus.maintenance_mode && (
               <button
                 type="button"
@@ -235,6 +277,16 @@ function AppContent() {
         <a href="/privacy.html" className="font-semibold text-stone-600 hover:text-emerald-700 hover:underline">
           {t('privacyPolicy')}
         </a>
+        {!adminSession && !isStandalone && (
+          <button
+            type="button"
+            onClick={handleInstallClick}
+            className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+          >
+            <Download className="h-3 w-3" />
+            {t('installAppBtn')}
+          </button>
+        )}
         {user && !adminSession && (
           <>
             <button
@@ -257,6 +309,33 @@ function AppContent() {
 
       {showFeedbackModal && user && !adminSession && (
         <FeedbackModal user={user} onClose={() => setShowFeedbackModal(false)} />
+      )}
+
+      {showInstallHint && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white border border-emerald-200 p-6 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-emerald-950">{t('installHintTitle')}</h3>
+              <button
+                type="button"
+                onClick={() => setShowInstallHint(false)}
+                aria-label="Close install instructions"
+                className="rounded-lg p-1 text-stone-500 hover:bg-stone-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-stone-700 leading-relaxed">{t('installHintAndroid')}</p>
+            <p className="text-xs text-stone-700 leading-relaxed">{t('installHintIos')}</p>
+            <button
+              type="button"
+              onClick={() => setShowInstallHint(false)}
+              className="w-full rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+            >
+              {t('aiDone')}
+            </button>
+          </div>
+        </div>
       )}
 
       {!adminSession && !siteStatus.maintenance_mode && (
