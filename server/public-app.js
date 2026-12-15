@@ -8,6 +8,7 @@ import { hashPassword, verifyPassword, signToken, verifyToken, extractBearer, ve
 import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
+import { saveImageFromDataUrl, serveStoredPhoto } from './image-store.js';
 
 const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
 const rootDir = path.resolve(currentDir, '..');
@@ -84,18 +85,8 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Serve shop photos stored in DB (works across Netlify serverless & Neon Postgres)
-  app.get(
-    '/api/photos/:id',
-    wrap(async (req, res) => {
-      const row = await dbGet(`SELECT mime_type, data_base64 FROM shop_photos WHERE id = ?`, [Number(req.params.id)]);
-      if (!row) return res.status(404).json({ error: 'Photo not found.' });
-      const buf = Buffer.from(row.data_base64, 'base64');
-      res.setHeader('Content-Type', row.mime_type);
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      res.send(buf);
-    })
-  );
+  // Serve shop/product photos stored in DB (works across Netlify serverless & Neon Postgres)
+  app.get('/api/photos/:id', wrap(serveStoredPhoto));
 
   // Private owner-only control API (unlisted in public UI; requires secret code + admin mail/password)
   app.use('/api/private-control', createAdminRouter());
@@ -451,30 +442,17 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Image upload for Shop Photos (saved in DB so it works on serverless Neon + local SQLite)
+  // Image upload for Shop & Product Photos (saved in DB so it works on serverless Neon + local SQLite)
   app.post(
     '/api/upload',
     requireUser(['shop_owner']),
     wrap(async (req, res) => {
-      const { filename, dataUrl } = req.body || {};
-      if (!dataUrl || typeof dataUrl !== 'string') {
-        return res.status(400).json({ error: 'Image data is required.' });
+      try {
+        const result = await saveImageFromDataUrl(req.body || {});
+        res.json(result);
+      } catch (err) {
+        res.status(err.status || 400).json({ error: err.message });
       }
-      const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i);
-      if (!match) {
-        return res.status(400).json({ error: 'Only PNG, JPG, or WEBP images are supported.' });
-      }
-      const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-      const base64Data = match[2];
-      const buffer = Buffer.from(base64Data, 'base64');
-      if (buffer.length > 4 * 1024 * 1024) {
-        return res.status(400).json({ error: 'Image size must be under 4 MB.' });
-      }
-      const photoId = await dbInsert(
-        `INSERT INTO shop_photos (mime_type, data_base64, created_at) VALUES (?, ?, ?) RETURNING id`,
-        [mimeType, base64Data, new Date().toISOString()]
-      );
-      res.json({ url: `/api/photos/${photoId}`, originalName: filename || `shop-${photoId}` });
     })
   );
 
@@ -489,7 +467,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.json({ found: true, source: 'catalog', product: catalogItem });
       }
       const existingProduct = await dbGet(
-        `SELECT barcode, name, brand, category, net_weight, price AS mrp, description, dosage
+        `SELECT barcode, name, brand, category, net_weight, price AS mrp, description, dosage, image_url
          FROM products WHERE barcode = ? ORDER BY id DESC LIMIT 1`,
         [code]
       );

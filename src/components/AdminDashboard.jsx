@@ -13,7 +13,10 @@ import {
   Trash2,
   CheckCircle2,
   AlertTriangle,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
+import { compressImageFile } from '../api';
 
 export default function AdminDashboard({ adminToken, adminUser, onLogout, onSiteSettingsChanged }) {
   const [tab, setTab] = useState('overview');
@@ -38,7 +41,9 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     mrp: '',
     dosage: '',
     description: '',
+    image_url: '',
   });
+  const [uploadingImageKey, setUploadingImageKey] = useState('');
 
   async function adminApi(path, opts = {}) {
     const res = await fetch(`/api/private-control${path}`, {
@@ -151,9 +156,75 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       mrp: '',
       dosage: '',
       description: '',
+      image_url: '',
     });
     flash('Saved product to master barcode catalog.');
     refreshAll();
+  }
+
+  async function uploadAdminImage(file) {
+    const dataUrl = await compressImageFile(file);
+    const res = await adminApi('/upload', {
+      method: 'POST',
+      body: JSON.stringify({ filename: file.name, dataUrl }),
+    });
+    return res.url;
+  }
+
+  async function handleProductImageUpload(product, e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImageKey(`prod-${product.id}`);
+    try {
+      const url = await uploadAdminImage(file);
+      await adminApi(`/products/${product.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ image_url: url }),
+      });
+      flash(`Updated product image for "${product.name}".`);
+      refreshAll();
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setUploadingImageKey('');
+    }
+  }
+
+  async function handleCatalogFormImageUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImageKey('cat-form');
+    try {
+      const url = await uploadAdminImage(file);
+      setCatForm((prev) => ({ ...prev, image_url: url }));
+      flash('Catalog product image uploaded!');
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setUploadingImageKey('');
+    }
+  }
+
+  async function handleCatalogRowImageUpload(item, e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImageKey(`cat-${item.barcode}`);
+    try {
+      const url = await uploadAdminImage(file);
+      await adminApi('/catalog', {
+        method: 'POST',
+        body: JSON.stringify({ ...item, image_url: url }),
+      });
+      flash(`Updated catalog image for "${item.name}".`);
+      refreshAll();
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setUploadingImageKey('');
+    }
   }
 
   async function deleteCatalogItem(barcode) {
@@ -458,9 +529,24 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
               {products.map((p) => (
                 <tr key={p.id} className="border-b border-stone-100">
                   <td className="py-3 pr-3">
-                    <div className="font-bold text-stone-900">{p.name}</div>
-                    <div className="text-stone-500">
-                      {p.brand} {p.barcode ? `• #${p.barcode}` : ''}
+                    <div className="flex items-center gap-2.5">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="h-10 w-10 rounded-lg object-cover border border-stone-200 bg-white shrink-0"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-stone-400 shrink-0">
+                          <ImageIcon className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div>
+                        <div className="font-bold text-stone-900">{p.name}</div>
+                        <div className="text-stone-500">
+                          {p.brand} {p.barcode ? `• #${p.barcode}` : ''}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="py-3 pr-3 capitalize font-semibold">{p.category}</td>
@@ -481,6 +567,31 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                     </span>
                   </td>
                   <td className="py-3 space-x-1.5 whitespace-nowrap">
+                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 hover:bg-emerald-100">
+                      <Upload className="h-3 w-3" />
+                      <span>
+                        {uploadingImageKey === `prod-${p.id}`
+                          ? 'Uploading...'
+                          : p.image_url
+                            ? 'Change Image'
+                            : 'Add Image'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleProductImageUpload(p, e)}
+                      />
+                    </label>
+                    {p.image_url && (
+                      <button
+                        type="button"
+                        onClick={() => updateProduct(p.id, { image_url: '' })}
+                        className="rounded-lg border border-stone-300 px-2 py-1 font-bold text-stone-600 hover:bg-stone-100"
+                      >
+                        Remove Img
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => updateProduct(p.id, { is_published: !p.is_published })}
@@ -745,6 +856,42 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
               placeholder="Description"
               className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
             />
+            <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5 text-emerald-700" />
+                  Product Image (Optional)
+                </span>
+                <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200">
+                  <Upload className="h-3 w-3" />
+                  {uploadingImageKey === 'cat-form' ? 'Uploading...' : catForm.image_url ? 'Change Image' : 'Add Image'}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleCatalogFormImageUpload} />
+                </label>
+              </div>
+              <input
+                type="text"
+                value={catForm.image_url}
+                onChange={(e) => setCatForm({ ...catForm, image_url: e.target.value })}
+                placeholder="Or paste product image URL"
+                className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              {catForm.image_url && (
+                <div className="relative inline-block">
+                  <img
+                    src={catForm.image_url}
+                    alt="Catalog product preview"
+                    className="h-14 w-14 rounded-xl object-cover border border-stone-300 bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCatForm((prev) => ({ ...prev, image_url: '' }))}
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="submit"
               className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"
@@ -769,20 +916,51 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                   <tr key={c.barcode} className="border-b border-stone-100">
                     <td className="py-2.5 pr-3 font-mono text-emerald-800">{c.barcode}</td>
                     <td className="py-2.5 pr-3">
-                      <div className="font-bold">{c.name}</div>
-                      <div className="text-stone-500">{c.brand}</div>
+                      <div className="flex items-center gap-2">
+                        {c.image_url ? (
+                          <img
+                            src={c.image_url}
+                            alt={c.name}
+                            className="h-9 w-9 rounded-lg object-cover border border-stone-200 bg-white shrink-0"
+                          />
+                        ) : (
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-stone-400 shrink-0">
+                            <ImageIcon className="h-3.5 w-3.5" />
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-bold">{c.name}</div>
+                          <div className="text-stone-500">{c.brand}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-2.5 pr-3 capitalize">{c.category}</td>
                     <td className="py-2.5 pr-3">
                       {c.net_weight} • ₹{c.mrp}
                     </td>
-                    <td className="py-2.5">
+                    <td className="py-2.5 whitespace-nowrap space-x-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100">
+                        <Upload className="h-3 w-3" />
+                        <span>
+                          {uploadingImageKey === `cat-${c.barcode}`
+                            ? 'Uploading...'
+                            : c.image_url
+                              ? 'Image'
+                              : 'Add Image'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleCatalogRowImageUpload(c, e)}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => deleteCatalogItem(c.barcode)}
-                        className="text-stone-400 hover:text-red-600"
+                        className="text-stone-400 hover:text-red-600 align-middle"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4 inline" />
                       </button>
                     </td>
                   </tr>

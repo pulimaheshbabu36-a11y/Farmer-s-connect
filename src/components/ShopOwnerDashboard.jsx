@@ -171,6 +171,24 @@ export default function ShopOwnerDashboard({ user }) {
     }
   }
 
+  async function handleQuickCardImageUpload(product, e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const uploaded = await uploadImageToServer(file);
+      const res = await apiFetch(`/api/shop/products/${product.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ image_url: uploaded.url }),
+      });
+      setProducts((prev) => prev.map((item) => (item.id === product.id ? res.product : item)));
+      showToast(`Updated image for ${product.name}!`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   function detectShopGps() {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
@@ -216,6 +234,7 @@ export default function ShopOwnerDashboard({ user }) {
         quantity: 10,
         dosage: catalogProduct.dosage || '',
         description: catalogProduct.description || '',
+        image_url: catalogProduct.image_url || prev.image_url || '',
         is_published: true,
       }));
       showToast(`Barcode matched: ${catalogProduct.name}. Adjust quantity and add!`);
@@ -744,10 +763,17 @@ export default function ShopOwnerDashboard({ user }) {
                   </span>
                   <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200">
                     <Upload className="h-3 w-3" />
-                    {uploadingProductPhoto ? 'Uploading...' : 'Add Product Image'}
+                    {uploadingProductPhoto ? 'Uploading...' : productForm.image_url ? 'Change Image' : 'Add Product Image'}
                     <input type="file" accept="image/*" className="hidden" onChange={handleProductPhotoUpload} />
                   </label>
                 </div>
+                <input
+                  type="text"
+                  value={productForm.image_url}
+                  onChange={(e) => setProductForm({ ...productForm, image_url: e.target.value })}
+                  placeholder="Or paste product image URL (optional)"
+                  className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                />
                 {productForm.image_url && (
                   <div className="relative inline-block">
                     <img
@@ -976,6 +1002,19 @@ export default function ShopOwnerDashboard({ user }) {
                           </button>
                         </div>
 
+                        <label
+                          title={p.image_url ? 'Change product image' : 'Add product image'}
+                          className="cursor-pointer rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 inline-flex items-center gap-1"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                          <span>{p.image_url ? 'Image' : 'Add Image'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => handleQuickCardImageUpload(p, e)}
+                          />
+                        </label>
                         <button
                           type="button"
                           onClick={() => {

@@ -2,6 +2,7 @@ import express from 'express';
 import { dbAll, dbGet, dbRun, logActivity } from './db.js';
 import { signToken, verifyToken, extractBearer } from './auth.js';
 import { checkAdminCode, checkAdminCredentials } from './admin-config.js';
+import { saveImageFromDataUrl } from './image-store.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -212,6 +213,19 @@ export function createAdminRouter() {
     })
   );
 
+  router.post(
+    '/upload',
+    requireAdmin,
+    wrap(async (req, res) => {
+      try {
+        const result = await saveImageFromDataUrl(req.body || {});
+        res.json(result);
+      } catch (err) {
+        res.status(err.status || 400).json({ error: err.message });
+      }
+    })
+  );
+
   router.get(
     '/products',
     requireAdmin,
@@ -234,9 +248,14 @@ export function createAdminRouter() {
       if (!prod) return res.status(404).json({ error: 'Product not found.' });
       const isAvail = req.body?.is_available !== undefined ? (req.body.is_available ? 1 : 0) : prod.is_available;
       const isPub = req.body?.is_published !== undefined ? (req.body.is_published ? 1 : 0) : prod.is_published;
-      await dbRun(`UPDATE products SET is_available = ?, is_published = ?, updated_at = ? WHERE id = ?`, [
+      const nextImage =
+        req.body?.image_url !== undefined
+          ? (req.body.image_url ? String(req.body.image_url).trim() : null)
+          : prod.image_url;
+      await dbRun(`UPDATE products SET is_available = ?, is_published = ?, image_url = ?, updated_at = ? WHERE id = ?`, [
         isAvail,
         isPub,
+        nextImage,
         new Date().toISOString(),
         prod.id,
       ]);
@@ -286,13 +305,14 @@ export function createAdminRouter() {
     '/catalog',
     requireAdmin,
     wrap(async (req, res) => {
-      const { barcode, name, brand, category, net_weight, mrp, description, dosage } = req.body || {};
+      const { barcode, name, brand, category, net_weight, mrp, description, dosage, image_url } = req.body || {};
       if (!barcode || !name || !brand || !['fertilizers', 'pesticides', 'insecticides'].includes(category) || !net_weight) {
         return res.status(400).json({ error: 'Barcode, name, brand, category, and net weight are required.' });
       }
+      const cleanImage = image_url ? String(image_url).trim() : null;
       await dbRun(
-        `INSERT INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO barcode_catalog (barcode, name, brand, category, net_weight, mrp, description, dosage, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (barcode) DO UPDATE SET
            name = EXCLUDED.name,
            brand = EXCLUDED.brand,
@@ -300,7 +320,8 @@ export function createAdminRouter() {
            net_weight = EXCLUDED.net_weight,
            mrp = EXCLUDED.mrp,
            description = EXCLUDED.description,
-           dosage = EXCLUDED.dosage`,
+           dosage = EXCLUDED.dosage,
+           image_url = COALESCE(EXCLUDED.image_url, barcode_catalog.image_url)`,
         [
           String(barcode).trim(),
           String(name).trim(),
@@ -310,6 +331,7 @@ export function createAdminRouter() {
           Number(mrp) || 0,
           String(description || '').trim(),
           String(dosage || '').trim(),
+          cleanImage,
         ]
       );
       await logActivity('admin', 'Administrator', 'catalog_updated', `Saved barcode ${barcode} (${name}) in master catalog.`);

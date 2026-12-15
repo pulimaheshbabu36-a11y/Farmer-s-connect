@@ -182,7 +182,8 @@ async function initializeSchemaAndSeed() {
       net_weight TEXT NOT NULL,
       mrp DOUBLE PRECISION NOT NULL,
       description TEXT NOT NULL,
-      dosage TEXT
+      dosage TEXT,
+      image_url TEXT
     );
 
     CREATE TABLE IF NOT EXISTS products (
@@ -260,6 +261,7 @@ async function initializeSchemaAndSeed() {
   if (backend.type === 'pg') {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+    await rawExec(`ALTER TABLE barcode_catalog ADD COLUMN IF NOT EXISTS image_url TEXT;`);
   } else {
     const userCols = await rawAll(`PRAGMA table_info(users)`);
     if (!userCols.some((c) => c.name === 'firebase_uid')) {
@@ -268,6 +270,10 @@ async function initializeSchemaAndSeed() {
     const prodCols = await rawAll(`PRAGMA table_info(products)`);
     if (!prodCols.some((c) => c.name === 'image_url')) {
       await rawExec(`ALTER TABLE products ADD COLUMN image_url TEXT;`);
+    }
+    const catCols = await rawAll(`PRAGMA table_info(barcode_catalog)`);
+    if (!catCols.some((c) => c.name === 'image_url')) {
+      await rawExec(`ALTER TABLE barcode_catalog ADD COLUMN image_url TEXT;`);
     }
   }
   await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);`);

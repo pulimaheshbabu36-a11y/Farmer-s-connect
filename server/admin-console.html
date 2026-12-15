@@ -340,6 +340,11 @@
               <div class="field"><label>MRP (₹)</label><input id="catMrp" type="number" step="0.01" required placeholder="450" /></div>
               <div class="field"><label>Dosage</label><input id="catDosage" placeholder="e.g., 2 ml per liter" /></div>
               <div class="field"><label>Description</label><textarea id="catDesc" rows="2" placeholder="Usage details"></textarea></div>
+              <div class="field">
+                <label>Product Image (Optional)</label>
+                <input id="catImageFile" type="file" accept="image/*" />
+                <input id="catImageUrl" type="hidden" />
+              </div>
               <button type="submit" class="btn btn-primary">Save to Master Barcode Catalog</button>
             </form>
           </div>
@@ -488,7 +493,12 @@
 
         document.getElementById('productsBody').innerHTML = prodsRes.products.map((p) => `
           <tr>
-            <td><strong>${esc(p.name)}</strong><br/><span style="color:var(--muted);">${esc(p.brand)} ${p.barcode ? '• ' + esc(p.barcode) : ''}</span></td>
+            <td>
+              <div style="display:flex; align-items:center; gap:8px;">
+                ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" style="width:36px; height:36px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" />` : ''}
+                <div><strong>${esc(p.name)}</strong><br/><span style="color:var(--muted);">${esc(p.brand)} ${p.barcode ? '• ' + esc(p.barcode) : ''}</span></div>
+              </div>
+            </td>
             <td><span class="badge badge-blue">${p.category}</span></td>
             <td>${esc(p.shop_name)} (${esc(p.city)})</td>
             <td>${esc(p.net_weight)} • ₹${p.price}</td>
@@ -498,6 +508,10 @@
               <span class="badge ${p.is_available ? 'badge-green' : 'badge-red'}">${p.is_available ? 'Available' : 'Out'}</span>
             </td>
             <td class="row-actions">
+              <label class="btn btn-sm" style="cursor:pointer;">
+                ${p.image_url ? 'Change Img' : 'Add Img'}
+                <input type="file" accept="image/*" style="display:none;" onchange="uploadProductImg(${p.id}, this)" />
+              </label>
               <button class="btn btn-sm" onclick="toggleProductPub(${p.id}, ${!p.is_published})">${p.is_published ? 'Unpublish' : 'Publish'}</button>
               <button class="btn btn-sm btn-warn" onclick="toggleProductAvail(${p.id}, ${!p.is_available})">${p.is_available ? 'Mark Out' : 'Mark Avail'}</button>
               <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id})">Delete</button>
@@ -557,7 +571,12 @@
         document.getElementById('catalogBody').innerHTML = catRes.items.map((c) => `
           <tr>
             <td><code>${esc(c.barcode)}</code></td>
-            <td><strong>${esc(c.name)}</strong><br/><span style="color:var(--muted);">${esc(c.brand)}</span></td>
+            <td>
+              <div style="display:flex; align-items:center; gap:8px;">
+                ${c.image_url ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" style="width:32px; height:32px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" />` : ''}
+                <div><strong>${esc(c.name)}</strong><br/><span style="color:var(--muted);">${esc(c.brand)}</span></div>
+              </div>
+            </td>
             <td>${c.category}</td>
             <td>${esc(c.net_weight)} • ₹${c.mrp}</td>
             <td><button class="btn btn-sm btn-danger" onclick="deleteCatalog('${esc(c.barcode)}')">✕</button></td>
@@ -596,10 +615,42 @@
       await api('/admin-api/feedback/' + id + '/reply', { method: 'PUT', body: JSON.stringify({ admin_reply: val }) });
       refreshAll();
     }
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Could not read file'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadAdminFile(file) {
+      const dataUrl = await readFileAsDataUrl(file);
+      const res = await api('/admin-api/upload', {
+        method: 'POST',
+        body: JSON.stringify({ filename: file.name, dataUrl }),
+      });
+      return res.url;
+    }
+
+    async function uploadProductImg(id, input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const url = await uploadAdminFile(file);
+      await api('/admin-api/products/' + id, { method: 'PUT', body: JSON.stringify({ image_url: url }) });
+      refreshAll();
+    }
+
     async function deleteCatalog(barcode) { await api('/admin-api/catalog/' + encodeURIComponent(barcode), { method: 'DELETE' }); refreshAll(); }
 
     document.getElementById('catalogForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      let image_url = document.getElementById('catImageUrl').value || '';
+      const fileInput = document.getElementById('catImageFile');
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        image_url = await uploadAdminFile(fileInput.files[0]);
+      }
       await api('/admin-api/catalog', {
         method: 'POST',
         body: JSON.stringify({
@@ -611,6 +662,7 @@
           mrp: document.getElementById('catMrp').value,
           dosage: document.getElementById('catDosage').value,
           description: document.getElementById('catDesc').value,
+          image_url,
         }),
       });
       e.target.reset();
