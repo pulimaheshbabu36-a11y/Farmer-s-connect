@@ -211,10 +211,34 @@ async function initializeSchemaAndSeed() {
       shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
       product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
       contact_type TEXT NOT NULL DEFAULT 'inquiry',
+      requested_quantity INTEGER NOT NULL DEFAULT 1,
       message TEXT,
       needs_delivery INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'new',
+      owner_reply TEXT,
+      responded_at TEXT,
+      updated_at TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id ${idCol},
+      recipient_role TEXT NOT NULL CHECK(recipient_role IN ('farmer', 'shop_owner', 'admin', 'all')),
+      recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      link_tab TEXT,
+      reference_id INTEGER,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      notification_id INTEGER NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      read_at TEXT NOT NULL,
+      PRIMARY KEY (notification_id, user_id)
     );
 
     CREATE TABLE IF NOT EXISTS activity_logs (
@@ -262,6 +286,10 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await rawExec(`ALTER TABLE barcode_catalog ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+    await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS requested_quantity INTEGER NOT NULL DEFAULT 1;`);
+    await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS owner_reply TEXT;`);
+    await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS responded_at TEXT;`);
+    await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS updated_at TEXT;`);
   } else {
     const userCols = await rawAll(`PRAGMA table_info(users)`);
     if (!userCols.some((c) => c.name === 'firebase_uid')) {
@@ -275,8 +303,22 @@ async function initializeSchemaAndSeed() {
     if (!catCols.some((c) => c.name === 'image_url')) {
       await rawExec(`ALTER TABLE barcode_catalog ADD COLUMN image_url TEXT;`);
     }
+    const inqCols = await rawAll(`PRAGMA table_info(inquiries)`);
+    if (!inqCols.some((c) => c.name === 'requested_quantity')) {
+      await rawExec(`ALTER TABLE inquiries ADD COLUMN requested_quantity INTEGER NOT NULL DEFAULT 1;`);
+    }
+    if (!inqCols.some((c) => c.name === 'owner_reply')) {
+      await rawExec(`ALTER TABLE inquiries ADD COLUMN owner_reply TEXT;`);
+    }
+    if (!inqCols.some((c) => c.name === 'responded_at')) {
+      await rawExec(`ALTER TABLE inquiries ADD COLUMN responded_at TEXT;`);
+    }
+    if (!inqCols.some((c) => c.name === 'updated_at')) {
+      await rawExec(`ALTER TABLE inquiries ADD COLUMN updated_at TEXT;`);
+    }
   }
   await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);`);
+  await rawExec(`CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_role, recipient_user_id, id DESC);`);
 
   const catalogSeed = [
     ['8901234567001', 'Neem Coated Urea (46% N)', 'IFFCO', 'fertilizers', '45 kg', 266.5, 'High-efficiency nitrogen fertilizer with neem coating for slow nutrient release and better crop uptake.', '50-100 kg per acre depending on crop stage'],
@@ -309,6 +351,10 @@ async function initializeSchemaAndSeed() {
   await rawRun(
     `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
     ['announcement', "Welcome to Farmer's Connect — Find verified fertilizers, pesticides, and insecticides near your farm."]
+  );
+  await rawRun(
+    `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+    ['app_updated_at', new Date().toISOString()]
   );
 
   const countRow = await rawGet(`SELECT COUNT(*) AS cnt FROM users`);

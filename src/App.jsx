@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X, RefreshCw } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import { INDIAN_LANGUAGES, LanguageProvider, useLanguage } from './i18n';
@@ -10,6 +10,7 @@ import PrivateAdminModal from './components/PrivateAdminModal';
 import AdminDashboard from './components/AdminDashboard';
 import FeedbackModal from './components/FeedbackModal';
 import AIGuideWidget from './components/AIGuideWidget';
+import NotificationCenter from './components/NotificationCenter';
 
 function AppContent() {
   const { lang, setLang, t } = useLanguage();
@@ -20,6 +21,8 @@ function AppContent() {
   const [showAdminGate, setShowAdminGate] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showAiGuide, setShowAiGuide] = useState(false);
+  const [swUpdateReg, setSwUpdateReg] = useState(null);
+  const [dashboardSignal, setDashboardSignal] = useState({ tab: '', nonce: 0 });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [isStandalone, setIsStandalone] = useState(() =>
     typeof window !== 'undefined' &&
@@ -85,18 +88,46 @@ function AppContent() {
       setIsStandalone(true);
       setShowInstallHint(false);
     };
+    const onSwUpdate = (e) => {
+      setSwUpdateReg(e.detail || true);
+    };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onAppInstalled);
+    window.addEventListener('fc-sw-update', onSwUpdate);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onAppInstalled);
+      window.removeEventListener('fc-sw-update', onSwUpdate);
     };
   }, []);
+
+  function applySwUpdate() {
+    if (swUpdateReg && typeof swUpdateReg === 'object' && swUpdateReg.waiting) {
+      navigator.serviceWorker?.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+      swUpdateReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      window.location.reload();
+    }
+  }
+
+  const fetchUserNotifications = useCallback(() => apiFetch('/api/notifications'), []);
+  const markNotifRead = useCallback((id) => apiFetch(`/api/notifications/${id}/read`, { method: 'POST' }), []);
+  const markAllNotifsRead = useCallback(() => apiFetch('/api/notifications/read-all', { method: 'POST' }), []);
+
+  function handleNotificationNavigate(notif) {
+    if (notif?.link_tab === 'queries') {
+      setShowFeedbackModal(true);
+      return;
+    }
+    if (notif?.link_tab) {
+      setDashboardSignal({ tab: notif.link_tab, nonce: Date.now() });
+    }
+  }
 
   async function handleInstallClick() {
     if (installPrompt) {
@@ -142,6 +173,23 @@ function AppContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f5f8f2]">
+      {/* New App Version Update Alert Banner */}
+      {swUpdateReg && (
+        <div className="bg-amber-400 text-stone-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <RefreshCw className="h-3.5 w-3.5" />
+            {t('appUpdateBanner')}
+          </span>
+          <button
+            type="button"
+            onClick={applySwUpdate}
+            className="rounded-lg bg-stone-950 px-3 py-1 text-[11px] font-bold text-white hover:bg-stone-800"
+          >
+            {t('updateNowBtn')}
+          </button>
+        </div>
+      )}
+
       {/* Announcement Banner controlled by Admin */}
       {siteStatus.announcement && !siteStatus.maintenance_mode && (
         <div className="bg-emerald-900 text-emerald-50 text-center px-4 py-2 text-xs font-medium">
@@ -214,6 +262,13 @@ function AppContent() {
 
             {user && !adminSession && (
               <>
+                <NotificationCenter
+                  fetchNotifications={fetchUserNotifications}
+                  onMarkRead={markNotifRead}
+                  onMarkAllRead={markAllNotifsRead}
+                  onNavigate={handleNotificationNavigate}
+                  onAppUpdated={() => loadSiteStatus()}
+                />
                 <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
                   {user.role === 'shop_owner' ? (
                     <Store className="h-3.5 w-3.5 text-emerald-700" />
@@ -266,9 +321,14 @@ function AppContent() {
         ) : !user ? (
           <AuthSection onAuthSuccess={(u) => setUser(u)} />
         ) : user.role === 'shop_owner' ? (
-          <ShopOwnerDashboard user={user} />
+          <ShopOwnerDashboard user={user} navSignal={dashboardSignal} />
         ) : (
-          <FarmerDashboard user={user} />
+          <FarmerDashboard
+            user={user}
+            navSignal={dashboardSignal}
+            onOpenFeedback={() => setShowFeedbackModal(true)}
+            onOpenAiGuide={() => setShowAiGuide(true)}
+          />
         )}
       </main>
 
@@ -308,7 +368,14 @@ function AppContent() {
       </footer>
 
       {showFeedbackModal && user && !adminSession && (
-        <FeedbackModal user={user} onClose={() => setShowFeedbackModal(false)} />
+        <FeedbackModal
+          user={user}
+          onClose={() => setShowFeedbackModal(false)}
+          onOpenAiGuide={() => {
+            setShowFeedbackModal(false);
+            setShowAiGuide(true);
+          }}
+        />
       )}
 
       {showInstallHint && (

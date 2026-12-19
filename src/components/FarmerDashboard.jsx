@@ -15,6 +15,12 @@ import {
   X,
   Send,
   Navigation,
+  ShoppingCart,
+  MessageCircleQuestion,
+  Plus,
+  Minus,
+  Bot,
+  Clock,
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
 import { useLanguage } from '../i18n';
@@ -25,10 +31,19 @@ const CATEGORY_ICONS = {
   insecticides: Bug,
 };
 
-export default function FarmerDashboard({ user }) {
+const ORDER_STATUS_META = {
+  new: { label: 'Waiting for Shop Response', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+  accepted: { label: 'Order Accepted', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  ready: { label: 'Ready for Pickup / Delivery', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+  delivered: { label: 'Delivered / Completed', cls: 'bg-green-100 text-green-900 border-green-300' },
+  unavailable: { label: 'Out of Stock at Shop', cls: 'bg-red-100 text-red-700 border-red-200' },
+  responded: { label: 'Shop Replied', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+};
+
+export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpenAiGuide }) {
   const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState(''); // '' | 'fertilizers' | 'pesticides' | 'insecticides'
-  const [viewMode, setViewMode] = useState('shops'); // 'shops' | 'products'
+  const [viewMode, setViewMode] = useState('shops'); // 'shops' | 'products' | 'orders'
   const [search, setSearch] = useState('');
   const [deliveryOnly, setDeliveryOnly] = useState(false);
 
@@ -41,10 +56,13 @@ export default function FarmerDashboard({ user }) {
   const [categoriesSummary, setCategoriesSummary] = useState([]);
   const [shops, setShops] = useState([]);
   const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [activeShopModal, setActiveShopModal] = useState(null); // { shop, products }
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [requestType, setRequestType] = useState('order'); // 'order' | 'query'
+  const [orderQty, setOrderQty] = useState(1);
   const [inquiryMessage, setInquiryMessage] = useState('');
   const [needsDelivery, setNeedsDelivery] = useState(true);
   const [inquirySuccess, setInquirySuccess] = useState('');
@@ -52,6 +70,13 @@ export default function FarmerDashboard({ user }) {
   useEffect(() => {
     loadAll();
   }, [selectedCategory, location.lat, location.lng, deliveryOnly]);
+
+  useEffect(() => {
+    if (!navSignal?.nonce) return;
+    if (navSignal.tab === 'orders') setViewMode('orders');
+    else if (navSignal.tab === 'shops') setViewMode('shops');
+    loadAll();
+  }, [navSignal?.nonce]);
 
   async function loadAll() {
     setLoading(true);
@@ -64,14 +89,16 @@ export default function FarmerDashboard({ user }) {
         ...(deliveryOnly ? { deliveryOnly: 'true' } : {}),
       });
 
-      const [catRes, shopRes, prodRes] = await Promise.all([
+      const [catRes, shopRes, prodRes, ordRes] = await Promise.all([
         apiFetch('/api/farmer/categories'),
         apiFetch(`/api/farmer/nearby-shops?${qs.toString()}`),
         apiFetch(`/api/farmer/products?${qs.toString()}`),
+        apiFetch('/api/farmer/inquiries').catch(() => ({ inquiries: [] })),
       ]);
       setCategoriesSummary(catRes.categories || []);
       setShops(shopRes.shops || []);
       setProducts(prodRes.products || []);
+      setOrders(ordRes.inquiries || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -109,6 +136,8 @@ export default function FarmerDashboard({ user }) {
   async function openProductDetails(productId) {
     setInquirySuccess('');
     setInquiryMessage('');
+    setRequestType('order');
+    setOrderQty(1);
     try {
       const res = await apiFetch(
         `/api/farmer/products/${productId}?lat=${location.lat}&lng=${location.lng}`
@@ -120,19 +149,27 @@ export default function FarmerDashboard({ user }) {
     }
   }
 
-  async function recordContact(shopId, productId, contactType, msg, deliveryFlag) {
+  async function recordContact(shopId, productId, contactType, msg, deliveryFlag, qty = 1) {
     try {
-      await apiFetch('/api/farmer/inquiries', {
+      const res = await apiFetch('/api/farmer/inquiries', {
         method: 'POST',
         body: JSON.stringify({
           shop_id: shopId,
           product_id: productId || null,
           contact_type: contactType,
+          requested_quantity: qty,
           message: msg,
           needs_delivery: deliveryFlag,
         }),
       });
-      setInquirySuccess('Your inquiry was sent to the shop owner! You can also call them directly.');
+      if (res.inquiry) {
+        setOrders((prev) => [res.inquiry, ...prev]);
+      }
+      setInquirySuccess(
+        contactType === 'order'
+          ? 'Order sent & shop owner alerted! Track their response under "My Orders & Shop Responses".'
+          : 'Your question / inquiry was sent and the shop owner has been alerted!'
+      );
       setInquiryMessage('');
     } catch (err) {
       console.error(err);
@@ -280,6 +317,15 @@ export default function FarmerDashboard({ user }) {
           >
             📦 {t('productsListTab')} ({products.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('orders')}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+              viewMode === 'orders' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            🛒 {t('myOrdersTab')} ({orders.length})
+          </button>
         </div>
         <span className="text-xs text-stone-500">
           {t('sortedNearest')} <strong>{location.label}</strong>
@@ -288,6 +334,123 @@ export default function FarmerDashboard({ user }) {
 
       {loading ? (
         <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
+      ) : viewMode === 'orders' ? (
+        <div className="space-y-4">
+          <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
+                  <ShoppingCart className="h-5 w-5 text-emerald-700" />
+                  {t('myOrdersTab')}
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Track orders, delivery requests, doubts sent to shops, and live Shop Owner responses.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {onOpenAiGuide && (
+                  <button
+                    type="button"
+                    onClick={onOpenAiGuide}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                  >
+                    <Bot className="h-3.5 w-3.5 text-amber-200" />
+                    Clarify Doubt with AI
+                  </button>
+                )}
+                {onOpenFeedback && (
+                  <button
+                    type="button"
+                    onClick={onOpenFeedback}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
+                    Ask Admin / View Replies
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center space-y-2">
+                <p className="text-sm font-bold text-stone-700">No orders or inquiries sent yet.</p>
+                <p className="text-xs text-stone-500">
+                  Open any product from Nearby Shops or Products List and tap &quot;Place Order / Ask Shop&quot; to get instant alerts when the shop responds.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {orders.map((ord) => {
+                  const st = ORDER_STATUS_META[ord.status] || ORDER_STATUS_META.new;
+                  const qty = ord.requested_quantity || 1;
+                  return (
+                    <div key={ord.id} className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-sm text-stone-900">{ord.shop_name}</span>
+                          <span className="rounded-full bg-white border border-stone-200 px-2.5 py-0.5 text-[10px] font-bold uppercase text-stone-700">
+                            {ord.contact_type === 'order' ? `🛒 Order (${qty})` : ord.contact_type === 'query' ? '❓ Doubt' : ord.contact_type}
+                          </span>
+                          {ord.needs_delivery === 1 && (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              🚚 Delivery Requested
+                            </span>
+                          )}
+                        </div>
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>
+                          {ord.status === 'new' ? <Clock className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+                          {st.label}
+                        </span>
+                      </div>
+
+                      {ord.product_name && (
+                        <div className="text-xs font-bold text-emerald-900">
+                          📦 {ord.product_name} {ord.product_net_weight ? `(${ord.product_net_weight})` : ''} • Qty: {qty}
+                          {ord.product_price ? ` • Est. ₹${(Number(ord.product_price) * qty).toLocaleString('en-IN')}` : ''}
+                        </div>
+                      )}
+
+                      {ord.message && (
+                        <div className="text-xs text-stone-700">
+                          <strong>Your Note:</strong> {ord.message}
+                        </div>
+                      )}
+
+                      {ord.owner_reply ? (
+                        <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950">
+                          <div className="font-extrabold text-emerald-800 mb-0.5">🏪 Shop Owner Response:</div>
+                          <div>{ord.owner_reply}</div>
+                          {ord.responded_at && (
+                            <div className="text-[10px] text-emerald-700 mt-1">
+                              Replied {new Date(ord.responded_at).toLocaleString()}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-stone-500 italic">
+                          Shop owner has been notified. You will receive an alert as soon as they reply.
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[10px] text-stone-400">
+                          Sent {new Date(ord.created_at).toLocaleString()}
+                        </span>
+                        <a
+                          href={`tel:${ord.contact_number}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800"
+                        >
+                          <Phone className="h-3 w-3" />
+                          Call {ord.contact_number}
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       ) : viewMode === 'shops' ? (
         shops.length === 0 ? (
           <div className="rounded-3xl bg-white border border-stone-200 p-10 text-center space-y-2">
@@ -625,23 +788,82 @@ export default function FarmerDashboard({ user }) {
                 </div>
               </div>
 
-              {/* Send Question / Check Delivery Availability */}
+              {/* Place Order or Ask Question / Check Delivery Availability */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   recordContact(
                     selectedProduct.shop_id,
                     selectedProduct.id,
-                    'delivery_check',
-                    inquiryMessage || `Checking availability & delivery for ${selectedProduct.name}`,
-                    needsDelivery
+                    requestType,
+                    inquiryMessage ||
+                      (requestType === 'order'
+                        ? `Order request for ${orderQty} × ${selectedProduct.name}`
+                        : `Question about ${selectedProduct.name}`),
+                    needsDelivery,
+                    orderQty
                   );
                 }}
                 className="rounded-2xl border border-stone-200 p-4 space-y-3"
               >
-                <div className="text-xs font-extrabold text-stone-900">
-                  Ask Shop Owner About Product or Delivery Availability
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-stone-900">
+                    Place Order Request or Clarify a Product Doubt
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setRequestType('order')}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border ${
+                        requestType === 'order'
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white text-stone-700 border-stone-300'
+                      }`}
+                    >
+                      🛒 Place Order
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRequestType('query')}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border ${
+                        requestType === 'query'
+                          ? 'bg-amber-400 text-stone-950 border-amber-500'
+                          : 'bg-white text-stone-700 border-stone-300'
+                      }`}
+                    >
+                      ❓ Ask Doubt / Delivery
+                    </button>
+                  </div>
                 </div>
+
+                {requestType === 'order' && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2">
+                    <div className="text-xs font-bold text-stone-800">
+                      Quantity:
+                      <span className="ml-2 text-emerald-800">
+                        Est. ₹{(Number(selectedProduct.price || 0) * orderQty).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOrderQty((q) => Math.max(1, q - 1))}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-8 text-center text-sm font-extrabold text-stone-900">{orderQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setOrderQty((q) => q + 1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
                   <input
                     type="checkbox"
@@ -649,13 +871,17 @@ export default function FarmerDashboard({ user }) {
                     onChange={(e) => setNeedsDelivery(e.target.checked)}
                     className="h-4 w-4 accent-emerald-700"
                   />
-                  Ask if delivery is available to {location.label}
+                  Request home / farm delivery to {location.label}
                 </label>
                 <div className="flex gap-2">
                   <input
                     value={inquiryMessage}
                     onChange={(e) => setInquiryMessage(e.target.value)}
-                    placeholder={`e.g., Do you have 5 units of ${selectedProduct.name} ready today?`}
+                    placeholder={
+                      requestType === 'order'
+                        ? `e.g., Need ${orderQty} bag(s) of ${selectedProduct.name} today...`
+                        : `Ask dosage, expiry, or delivery doubt about ${selectedProduct.name}...`
+                    }
                     className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-xs"
                   />
                   <button
@@ -663,7 +889,7 @@ export default function FarmerDashboard({ user }) {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-900 hover:bg-amber-300"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    Send
+                    {requestType === 'order' ? 'Send Order' : 'Send Doubt'}
                   </button>
                 </div>
                 {inquirySuccess && (

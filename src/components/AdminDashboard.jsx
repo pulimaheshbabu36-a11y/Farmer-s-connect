@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ShieldCheck,
   RefreshCw,
@@ -15,8 +15,10 @@ import {
   AlertTriangle,
   Upload,
   Image as ImageIcon,
+  BellRing,
 } from 'lucide-react';
 import { compressImageFile } from '../api';
+import NotificationCenter from './NotificationCenter';
 
 export default function AdminDashboard({ adminToken, adminUser, onLogout, onSiteSettingsChanged }) {
   const [tab, setTab] = useState('overview');
@@ -29,6 +31,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   const [replyDrafts, setReplyDrafts] = useState({});
   const [catalog, setCatalog] = useState([]);
   const [announcement, setAnnouncement] = useState('');
+  const [broadcastForm, setBroadcastForm] = useState({ recipientRole: 'all', title: '', message: '' });
   const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -45,7 +48,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   });
   const [uploadingImageKey, setUploadingImageKey] = useState('');
 
-  async function adminApi(path, opts = {}) {
+  const adminApi = useCallback(async (path, opts = {}) => {
     const res = await fetch(`/api/private-control${path}`, {
       ...opts,
       headers: {
@@ -60,6 +63,21 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       throw new Error(data.error || 'Admin request failed');
     }
     return data;
+  }, [adminToken, onLogout]);
+
+  const fetchAdminNotifications = useCallback(() => adminApi('/notifications'), [adminApi]);
+  const markAdminNotifRead = useCallback((id) => adminApi(`/notifications/${id}/read`, { method: 'POST' }), [adminApi]);
+  const markAllAdminNotifsRead = useCallback(() => adminApi('/notifications/read-all', { method: 'POST' }), [adminApi]);
+
+  async function sendBroadcastNotification(e) {
+    e.preventDefault();
+    await adminApi('/notifications/broadcast', {
+      method: 'POST',
+      body: JSON.stringify(broadcastForm),
+    });
+    setBroadcastForm({ recipientRole: 'all', title: '', message: '' });
+    flash('App update alert sent to users!');
+    refreshAll();
   }
 
   async function refreshAll() {
@@ -276,7 +294,17 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <NotificationCenter
+            fetchNotifications={fetchAdminNotifications}
+            onMarkRead={markAdminNotifRead}
+            onMarkAllRead={markAllAdminNotifsRead}
+            onNavigate={(n) => {
+              if (n.link_tab) setTab(n.link_tab);
+              refreshAll();
+            }}
+            buttonClassName="relative inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-stone-800 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-stone-700"
+          />
           <button
             type="button"
             onClick={refreshAll}
@@ -391,7 +419,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
               </form>
             </div>
 
-            <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs space-y-3">
+            <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs space-y-4">
               <h3 className="font-extrabold text-stone-900">Category Stock Summary</h3>
               {(overview?.categoryStats || []).map((c) => (
                 <div
@@ -404,6 +432,45 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                   </span>
                 </div>
               ))}
+
+              <form onSubmit={sendBroadcastNotification} className="pt-3 border-t border-stone-200 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                  <BellRing className="h-4 w-4 text-emerald-700" />
+                  Send App Update / Alert Notification
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={broadcastForm.recipientRole}
+                    onChange={(e) => setBroadcastForm({ ...broadcastForm, recipientRole: e.target.value })}
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="all">All Users (Farmers &amp; Shop Owners)</option>
+                    <option value="farmer">Farmers Only</option>
+                    <option value="shop_owner">Shop Owners Only</option>
+                  </select>
+                  <input
+                    required
+                    value={broadcastForm.title}
+                    onChange={(e) => setBroadcastForm({ ...broadcastForm, title: e.target.value })}
+                    placeholder="Alert title (e.g., New Urea Stock Alert)"
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <textarea
+                  required
+                  rows="2"
+                  value={broadcastForm.message}
+                  onChange={(e) => setBroadcastForm({ ...broadcastForm, message: e.target.value })}
+                  placeholder="Write update details or clarification notice..."
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300"
+                >
+                  Push Notification Alert
+                </button>
+              </form>
             </div>
           </div>
 

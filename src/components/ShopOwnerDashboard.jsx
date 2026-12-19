@@ -19,12 +19,13 @@ import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer } from '
 import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 
-export default function ShopOwnerDashboard({ user }) {
+export default function ShopOwnerDashboard({ user, navSignal }) {
   const { t } = useLanguage();
   const [tab, setTab] = useState('inventory'); // 'inventory' | 'profile' | 'inquiries'
   const [shop, setShop] = useState(null);
   const [products, setProducts] = useState([]);
   const [inquiries, setInquiries] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
@@ -68,6 +69,13 @@ export default function ShopOwnerDashboard({ user }) {
   useEffect(() => {
     loadShopData();
   }, []);
+
+  useEffect(() => {
+    if (!navSignal?.nonce) return;
+    if (navSignal.tab === 'inquiries') setTab('inquiries');
+    else if (navSignal.tab === 'inventory') setTab('inventory');
+    loadShopData();
+  }, [navSignal?.nonce]);
 
   async function loadShopData() {
     setLoading(true);
@@ -350,12 +358,22 @@ export default function ShopOwnerDashboard({ user }) {
     }
   }
 
-  async function markInquiryResponded(id) {
-    await apiFetch(`/api/shop/inquiries/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: 'responded' }),
-    });
-    setInquiries((prev) => prev.map((i) => (i.id === id ? { ...i, status: 'responded' } : i)));
+  async function respondToFarmer(inq, nextStatus) {
+    const replyText = (replyDrafts[inq.id] || '').trim();
+    try {
+      const res = await apiFetch(`/api/shop/inquiries/${inq.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          status: nextStatus,
+          owner_reply: replyText || inq.owner_reply || '',
+        }),
+      });
+      setInquiries((prev) => prev.map((i) => (i.id === inq.id ? (res.inquiry || { ...i, status: nextStatus, owner_reply: replyText || i.owner_reply }) : i)));
+      setReplyDrafts((prev) => ({ ...prev, [inq.id]: '' }));
+      showToast(`Response sent to ${inq.farmer_name}! Farmer notified immediately.`);
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   const filteredProducts =
@@ -1056,70 +1074,134 @@ export default function ShopOwnerDashboard({ user }) {
         </div>
       )}
 
-      {/* TAB 3: FARMER INQUIRIES */}
+      {/* TAB 3: FARMER ORDERS, QUERIES & INQUIRIES */}
       {tab === 'inquiries' && (
         <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-emerald-700" />
-            <h3 className="text-lg font-extrabold text-stone-900">Farmer Inquiries &amp; Delivery Requests</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-emerald-700" />
+              <h3 className="text-lg font-extrabold text-stone-900">Farmer Orders, Doubts &amp; Delivery Requests</h3>
+            </div>
+            <button
+              type="button"
+              onClick={loadShopData}
+              className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+            >
+              Refresh Orders
+            </button>
           </div>
           {inquiries.length === 0 ? (
-            <p className="text-sm text-stone-500">No inquiries from farmers yet.</p>
+            <p className="text-sm text-stone-500">No orders or inquiries from farmers yet.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {inquiries.map((inq) => (
                 <div
                   key={inq.id}
-                  className="rounded-2xl border border-stone-200 bg-stone-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-3"
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-stone-900 text-sm">{inq.farmer_name}</span>
-                      <span className="text-xs text-stone-500">({inq.farmer_location || 'Farmer'})</span>
-                      {inq.needs_delivery === 1 && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                          🚚 Requested Delivery Check
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-stone-900 text-sm">{inq.farmer_name}</span>
+                        <span className="text-xs text-stone-500">({inq.farmer_location || 'Farmer'})</span>
+                        <span className="rounded-full bg-white border border-stone-200 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
+                          {inq.contact_type === 'order'
+                            ? `🛒 Order Qty: ${inq.requested_quantity || 1}`
+                            : inq.contact_type === 'query'
+                            ? '❓ Farmer Doubt'
+                            : inq.contact_type === 'call'
+                            ? '📞 Call Log'
+                            : '🚚 Inquiry'}
                         </span>
-                      )}
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          inq.status === 'responded'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-sky-100 text-sky-800'
-                        }`}
-                      >
-                        {inq.status === 'responded' ? 'Responded' : 'New Inquiry'}
-                      </span>
-                    </div>
-                    <div className="text-xs text-stone-700">
-                      {inq.product_name && (
-                        <span className="font-semibold text-emerald-800">
-                          Product: {inq.product_name} ({inq.product_net_weight}) —{' '}
+                        {inq.needs_delivery === 1 && (
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                            🚚 Needs Delivery
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            inq.status === 'new'
+                              ? 'bg-sky-100 text-sky-800'
+                              : inq.status === 'unavailable'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {inq.status === 'new' ? 'New Request' : inq.status.toUpperCase()}
                         </span>
-                      )}
-                      {inq.message}
+                      </div>
+                      <div className="text-xs text-stone-700">
+                        {inq.product_name && (
+                          <span className="font-semibold text-emerald-800">
+                            Product: {inq.product_name} ({inq.product_net_weight}) • Qty: {inq.requested_quantity || 1} —{' '}
+                          </span>
+                        )}
+                        {inq.message}
+                      </div>
+                      <div className="text-[11px] text-stone-400">{new Date(inq.created_at).toLocaleString()}</div>
                     </div>
-                    <div className="text-[11px] text-stone-400">{new Date(inq.created_at).toLocaleString()}</div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
                     <a
                       href={`tel:${inq.farmer_phone}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 shrink-0"
                     >
                       <Phone className="h-3.5 w-3.5" />
                       Call {inq.farmer_phone}
                     </a>
-                    {inq.status !== 'responded' && (
+                  </div>
+
+                  {inq.owner_reply && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+                      <strong>Your Response Sent:</strong> {inq.owner_reply}
+                    </div>
+                  )}
+
+                  {/* Quick Reply & Order Status Actions (alerts farmer immediately) */}
+                  <div className="space-y-2 pt-1 border-t border-stone-200">
+                    <input
+                      value={replyDrafts[inq.id] ?? ''}
+                      onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [inq.id]: e.target.value }))}
+                      placeholder="Write reply / clarify farmer doubt (e.g., Ready today, ₹266/bag, delivery by 5 PM)..."
+                      className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                    />
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => markInquiryResponded(inq.id)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                        onClick={() => respondToFarmer(inq, 'accepted')}
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800"
+                      >
+                        ✅ Accept Order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => respondToFarmer(inq, 'ready')}
+                        className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-[11px] font-extrabold text-stone-950 hover:bg-amber-300"
+                      >
+                        📦 Ready / Out for Delivery
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => respondToFarmer(inq, 'delivered')}
+                        className="inline-flex items-center gap-1 rounded-xl bg-green-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-green-900"
                       >
                         <PackageCheck className="h-3.5 w-3.5" />
-                        Mark Done
+                        Delivered
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => respondToFarmer(inq, 'responded')}
+                        className="inline-flex items-center gap-1 rounded-xl border border-emerald-400 bg-white px-3 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-50"
+                      >
+                        💬 Send Reply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => respondToFarmer(inq, 'unavailable')}
+                        className="inline-flex items-center gap-1 rounded-xl border border-red-300 bg-white px-3 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-50"
+                      >
+                        ❌ Out of Stock
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

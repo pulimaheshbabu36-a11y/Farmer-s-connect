@@ -9,6 +9,13 @@ import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
 import { saveImageFromDataUrl, serveStoredPhoto } from './image-store.js';
+import {
+  bumpAppUpdatedAt,
+  createNotification,
+  getUserNotifications,
+  markAllUserNotificationsRead,
+  markUserNotificationRead,
+} from './notifications.js';
 
 const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'server');
 const rootDir = path.resolve(currentDir, '..');
@@ -81,7 +88,45 @@ export function createPublicApp({ isServerless = false } = {}) {
       res.json({
         maintenance_mode: settings.maintenance_mode === 'true',
         announcement: settings.announcement || '',
+        app_updated_at: settings.app_updated_at || '',
       });
+    })
+  );
+
+  // Notification Center for signed-in Farmers & Shop Owners
+  app.get(
+    '/api/notifications',
+    requireUser(),
+    wrap(async (req, res) => {
+      const [{ notifications, unreadCount }, settingsRows] = await Promise.all([
+        getUserNotifications(req.user),
+        dbAll(`SELECT key, value FROM site_settings WHERE key IN ('announcement', 'app_updated_at')`),
+      ]);
+      const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+      res.json({
+        notifications,
+        unreadCount,
+        appUpdatedAt: settings.app_updated_at || '',
+        announcement: settings.announcement || '',
+      });
+    })
+  );
+
+  app.post(
+    '/api/notifications/:id/read',
+    requireUser(),
+    wrap(async (req, res) => {
+      await markUserNotificationRead(req.user, req.params.id);
+      res.json({ ok: true });
+    })
+  );
+
+  app.post(
+    '/api/notifications/read-all',
+    requireUser(),
+    wrap(async (req, res) => {
+      await markAllUserNotificationsRead(req.user);
+      res.json({ ok: true });
     })
   );
 
@@ -718,6 +763,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       );
 
       const updated = await dbGet(`SELECT * FROM products WHERE id = ?`, [existing.id]);
+      await bumpAppUpdatedAt();
       res.json({ product: updated });
     })
   );
@@ -745,11 +791,22 @@ export function createPublicApp({ isServerless = false } = {}) {
       }
 
       const products = await dbAll(`SELECT * FROM products WHERE shop_id = ? ORDER BY updated_at DESC`, [shop.id]);
+      const pubCount = products.filter((p) => p.is_published).length;
+      await bumpAppUpdatedAt();
+      await createNotification({
+        recipientRole: 'farmer',
+        recipientUserId: null,
+        eventType: 'stock_update',
+        title: `Stock Updated: ${shop.shop_name}`,
+        message: `${shop.shop_name} (${shop.city}) published ${pubCount} live product(s). Check nearby availability!`,
+        linkTab: 'shops',
+        referenceId: shop.id,
+      });
       await logActivity(
         'shop_owner',
         req.user.name,
         'products_published',
-        `Published ${products.filter((p) => p.is_published).length} products for ${shop.shop_name}`
+        `Published ${pubCount} products for ${shop.shop_name}`
       );
       res.json({ products, message: 'Product list saved and published to farmers!' });
     })
@@ -773,9 +830,68 @@ export function createPublicApp({ isServerless = false } = {}) {
     wrap(async (req, res) => {
       const shop = await dbGet(`SELECT * FROM shops WHERE owner_id = ?`, [req.user.id]);
       if (!shop) return res.status(404).json({ error: 'Shop not found.' });
-      const status = req.body?.status === 'responded' ? 'responded' : 'new';
-      await dbRun(`UPDATE inquiries SET status = ? WHERE id = ? AND shop_id = ?`, [status, Number(req.params.id), shop.id]);
-      res.json({ ok: true });
+      const existing = await dbGet(
+        `SELECT i.*, p.name AS product_name
+         FROM inquiries i
+         LEFT JOIN products p ON p.id = i.product_id
+         WHERE i.id = ? AND i.shop_id = ?`,
+        [Number(req.params.id), shop.id]
+      );
+      if (!existing) return res.status(404).json({ error: 'Order or inquiry not found.' });
+
+      const allowedStatuses = ['new', 'accepted', 'ready', 'delivered', 'unavailable', 'responded'];
+      const status = allowedStatuses.includes(req.body?.status) ? req.body.status : 'responded';
+      const ownerReply =
+        req.body?.owner_reply !== undefined ? String(req.body.owner_reply || '').trim() : existing.owner_reply;
+      const now = new Date().toISOString();
+
+      await dbRun(
+        `UPDATE inquiries
+         SET status = ?, owner_reply = ?, responded_at = ?, updated_at = ?
+         WHERE id = ? AND shop_id = ?`,
+        [status, ownerReply || null, now, now, existing.id, shop.id]
+      );
+
+      const statusLabels = {
+        accepted: 'Order Accepted',
+        ready: 'Ready for Pickup / Delivery',
+        delivered: 'Order Delivered',
+        unavailable: 'Currently Unavailable',
+        responded: 'Shop Owner Replied',
+      };
+      const label = statusLabels[status] || 'Shop Response';
+      const itemLabel = existing.product_name ? ` for ${existing.product_name}` : '';
+      const alertMsg = ownerReply
+        ? `${shop.shop_name}${itemLabel}: "${ownerReply}"`
+        : `${shop.shop_name} marked your request${itemLabel} as ${label}.`;
+
+      await createNotification({
+        recipientRole: 'farmer',
+        recipientUserId: existing.farmer_id,
+        eventType: 'shop_response',
+        title: `${label} — ${shop.shop_name}`,
+        message: alertMsg,
+        linkTab: 'orders',
+        referenceId: existing.id,
+      });
+
+      await logActivity(
+        'shop_owner',
+        req.user.name,
+        'shop_responded_farmer',
+        `Responded to farmer request #${existing.id} (${status})`
+      );
+
+      const updated = await dbGet(
+        `SELECT i.*, u.name AS farmer_name, u.phone AS farmer_phone, u.location_name AS farmer_location,
+                p.name AS product_name, p.net_weight AS product_net_weight
+         FROM inquiries i
+         JOIN users u ON u.id = i.farmer_id
+         LEFT JOIN products p ON p.id = i.product_id
+         WHERE i.id = ?`,
+        [existing.id]
+      );
+      res.json({ ok: true, inquiry: updated });
     })
   );
 
@@ -970,38 +1086,89 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Farmer: Contact / call / delivery check log
+  // Farmer: Place order / delivery request / inquiry / call log
   app.post(
     '/api/farmer/inquiries',
     requireUser(['farmer']),
     wrap(async (req, res) => {
-      const { shop_id, product_id, contact_type, message, needs_delivery } = req.body || {};
+      const { shop_id, product_id, contact_type, requested_quantity, message, needs_delivery } = req.body || {};
       if (!shop_id) return res.status(400).json({ error: 'Shop ID is required.' });
-      const shop = await dbGet(`SELECT id, shop_name FROM shops WHERE id = ?`, [Number(shop_id)]);
+      const shop = await dbGet(`SELECT id, owner_id, shop_name FROM shops WHERE id = ?`, [Number(shop_id)]);
       if (!shop) return res.status(404).json({ error: 'Shop not found.' });
 
+      const cleanType = ['order', 'delivery_check', 'call', 'inquiry', 'query'].includes(contact_type)
+        ? contact_type
+        : 'inquiry';
+      const qty = Math.max(1, Math.floor(Number(requested_quantity || 1)));
       const now = new Date().toISOString();
+      const prod = product_id ? await dbGet(`SELECT id, name, net_weight FROM products WHERE id = ?`, [Number(product_id)]) : null;
+      const finalMsg = message ? String(message).trim() : 'Requested product & delivery availability';
+
       const id = await dbInsert(
-        `INSERT INTO inquiries (farmer_id, shop_id, product_id, contact_type, message, needs_delivery, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'new', ?) RETURNING id`,
+        `INSERT INTO inquiries (farmer_id, shop_id, product_id, contact_type, requested_quantity, message, needs_delivery, status, updated_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?) RETURNING id`,
         [
           req.user.id,
           shop.id,
-          product_id ? Number(product_id) : null,
-          contact_type || 'inquiry',
-          message ? String(message).trim() : 'Requested product & delivery availability',
+          prod ? prod.id : null,
+          cleanType,
+          qty,
+          finalMsg,
           needs_delivery ? 1 : 0,
+          now,
           now,
         ]
       );
+
+      const typeLabel =
+        cleanType === 'order'
+          ? 'New Farmer Order'
+          : cleanType === 'query'
+          ? 'Farmer Doubt / Question'
+          : cleanType === 'delivery_check'
+          ? 'Delivery Request'
+          : cleanType === 'call'
+          ? 'Farmer Call Alert'
+          : 'New Farmer Inquiry';
+      const itemText = prod ? ` (${qty} × ${prod.name})` : '';
+      const deliveryText = needs_delivery ? ' • Delivery needed' : ' • Shop pickup';
+
+      await createNotification({
+        recipientRole: 'shop_owner',
+        recipientUserId: shop.owner_id,
+        eventType: 'farmer_order',
+        title: `${typeLabel} from ${req.user.name}`,
+        message: `${req.user.name} (${req.user.location_name || 'Farmer'})${itemText}${deliveryText}: "${finalMsg}"`,
+        linkTab: 'inquiries',
+        referenceId: id,
+      });
+
+      await createNotification({
+        recipientRole: 'admin',
+        recipientUserId: null,
+        eventType: 'farmer_order',
+        title: `${typeLabel}: ${req.user.name} → ${shop.shop_name}`,
+        message: `${req.user.name} sent a ${cleanType}${itemText} to ${shop.shop_name}.`,
+        linkTab: 'inquiries',
+        referenceId: id,
+      });
 
       await logActivity(
         'farmer',
         req.user.name,
         'farmer_contacted_shop',
-        `Farmer contacted ${shop.shop_name} (${contact_type || 'inquiry'}${needs_delivery ? ', requested delivery' : ''})`
+        `Farmer sent ${cleanType}${itemText} to ${shop.shop_name}${needs_delivery ? ' (requested delivery)' : ''}`
       );
-      res.status(201).json({ id, ok: true });
+      const inquiry = await dbGet(
+        `SELECT i.*, s.shop_name, s.contact_number, s.whatsapp_number,
+                p.name AS product_name, p.net_weight AS product_net_weight, p.price AS product_price
+         FROM inquiries i
+         JOIN shops s ON s.id = i.shop_id
+         LEFT JOIN products p ON p.id = i.product_id
+         WHERE i.id = ?`,
+        [id]
+      );
+      res.status(201).json({ id, ok: true, inquiry });
     })
   );
 
@@ -1010,12 +1177,13 @@ export function createPublicApp({ isServerless = false } = {}) {
     requireUser(['farmer']),
     wrap(async (req, res) => {
       const rows = await dbAll(
-        `SELECT i.*, s.shop_name, s.contact_number, p.name AS product_name
+        `SELECT i.*, s.shop_name, s.contact_number, s.whatsapp_number,
+                p.name AS product_name, p.net_weight AS product_net_weight, p.price AS product_price
          FROM inquiries i
          JOIN shops s ON s.id = i.shop_id
          LEFT JOIN products p ON p.id = i.product_id
          WHERE i.farmer_id = ?
-         ORDER BY i.created_at DESC`,
+         ORDER BY COALESCE(i.updated_at, i.created_at) DESC, i.id DESC`,
         [req.user.id]
       );
       res.json({ inquiries: rows });
@@ -1066,6 +1234,15 @@ export function createPublicApp({ isServerless = false } = {}) {
       );
 
       const item = await dbGet(`SELECT * FROM feedback_queries WHERE id = ?`, [id]);
+      await createNotification({
+        recipientRole: 'admin',
+        recipientUserId: null,
+        eventType: 'query_submitted',
+        title: `New ${cleanType === 'query' ? 'Query / Doubt' : 'Feedback'} from ${req.user.name}`,
+        message: `${req.user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} (${req.user.name}): "${String(subject).trim()}"`,
+        linkTab: 'feedback',
+        referenceId: id,
+      });
       await logActivity(
         req.user.role,
         req.user.name,

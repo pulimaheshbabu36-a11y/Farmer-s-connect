@@ -3,6 +3,13 @@ import { dbAll, dbGet, dbRun, logActivity } from './db.js';
 import { signToken, verifyToken, extractBearer } from './auth.js';
 import { checkAdminCode, checkAdminCredentials } from './admin-config.js';
 import { saveImageFromDataUrl } from './image-store.js';
+import {
+  bumpAppUpdatedAt,
+  createNotification,
+  getAdminNotifications,
+  markAdminNotificationRead,
+  markAllAdminNotificationsRead,
+} from './notifications.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -46,6 +53,56 @@ export function createAdminRouter() {
   router.get('/me', requireAdmin, (req, res) => {
     res.json({ admin: { username: req.admin.username, role: 'admin' } });
   });
+
+  router.get(
+    '/notifications',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const data = await getAdminNotifications();
+      res.json(data);
+    })
+  );
+
+  router.post(
+    '/notifications/:id/read',
+    requireAdmin,
+    wrap(async (req, res) => {
+      await markAdminNotificationRead(req.params.id);
+      res.json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/notifications/read-all',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      await markAllAdminNotificationsRead();
+      res.json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/notifications/broadcast',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { recipientRole = 'all', title, message } = req.body || {};
+      if (!title || !message) {
+        return res.status(400).json({ error: 'Notification title and message are required.' });
+      }
+      const role = ['all', 'farmer', 'shop_owner'].includes(recipientRole) ? recipientRole : 'all';
+      await bumpAppUpdatedAt();
+      const created = await createNotification({
+        recipientRole: role,
+        recipientUserId: null,
+        eventType: 'app_update',
+        title: String(title).trim(),
+        message: String(message).trim(),
+        linkTab: 'overview',
+      });
+      await logActivity('admin', 'Administrator', 'app_update_broadcast', `Sent update notification (${role}): ${title}`);
+      res.status(201).json({ notification: created });
+    })
+  );
 
   router.get(
     '/overview',
@@ -112,6 +169,7 @@ export function createAdminRouter() {
     requireAdmin,
     wrap(async (req, res) => {
       const { maintenance_mode, announcement } = req.body || {};
+      await bumpAppUpdatedAt();
       if (maintenance_mode !== undefined) {
         await dbRun(
           `INSERT INTO site_settings (key, value) VALUES ('maintenance_mode', ?)
@@ -121,11 +179,22 @@ export function createAdminRouter() {
         await logActivity('admin', 'Administrator', 'maintenance_toggled', `Maintenance mode set to ${maintenance_mode ? 'ON' : 'OFF'}`);
       }
       if (announcement !== undefined) {
+        const cleanAnn = String(announcement || '').trim();
         await dbRun(
           `INSERT INTO site_settings (key, value) VALUES ('announcement', ?)
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-          [String(announcement || '').trim()]
+          [cleanAnn]
         );
+        if (cleanAnn) {
+          await createNotification({
+            recipientRole: 'all',
+            recipientUserId: null,
+            eventType: 'app_update',
+            title: "Website Update / Announcement",
+            message: cleanAnn,
+            linkTab: 'overview',
+          });
+        }
         await logActivity('admin', 'Administrator', 'announcement_updated', 'Updated public website announcement banner.');
       }
       res.json({ ok: true });
@@ -334,6 +403,7 @@ export function createAdminRouter() {
           cleanImage,
         ]
       );
+      await bumpAppUpdatedAt();
       await logActivity('admin', 'Administrator', 'catalog_updated', `Saved barcode ${barcode} (${name}) in master catalog.`);
       res.json({ ok: true });
     })
@@ -369,10 +439,22 @@ export function createAdminRouter() {
       if (!existing) return res.status(404).json({ error: 'Query or feedback not found.' });
 
       const now = new Date().toISOString();
+      const cleanReply = String(admin_reply).trim();
       await dbRun(
         `UPDATE feedback_queries SET admin_reply = ?, status = 'clarified', replied_at = ? WHERE id = ?`,
-        [String(admin_reply).trim(), now, existing.id]
+        [cleanReply, now, existing.id]
       );
+      if (existing.user_id) {
+        await createNotification({
+          recipientRole: existing.user_role === 'shop_owner' ? 'shop_owner' : 'farmer',
+          recipientUserId: existing.user_id,
+          eventType: 'query_clarified',
+          title: `Admin Clarified Your ${existing.type === 'feedback' ? 'Feedback' : 'Query / Doubt'}`,
+          message: `"${existing.subject}": ${cleanReply}`,
+          linkTab: 'queries',
+          referenceId: existing.id,
+        });
+      }
       await logActivity(
         'admin',
         'Administrator',

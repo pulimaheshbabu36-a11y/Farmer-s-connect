@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { MessageCircleQuestion, Star, Send, X, CheckCircle2, Clock } from 'lucide-react';
+import { MessageCircleQuestion, Star, Send, X, CheckCircle2, Clock, Bot, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api';
 
-export default function FeedbackModal({ user, onClose }) {
+export default function FeedbackModal({ user, onClose, onOpenAiGuide }) {
   const [type, setType] = useState('query'); // 'query' | 'feedback'
   const [rating, setRating] = useState(5);
   const [subject, setSubject] = useState('');
@@ -78,6 +78,22 @@ export default function FeedbackModal({ user, onClose }) {
         </div>
 
         <div className="p-6 space-y-6 overflow-y-auto">
+          {onOpenAiGuide && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+              <div className="text-xs text-emerald-950">
+                <strong>Need an instant answer?</strong> Ask Kisan AI Website Guide in your language right now, or send your query/doubt below to the Admin.
+              </div>
+              <button
+                type="button"
+                onClick={onOpenAiGuide}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 shrink-0"
+              >
+                <Bot className="h-3.5 w-3.5 text-amber-200" />
+                Ask AI Guide Now
+              </button>
+            </div>
+          )}
+
           {/* Submit Query / Feedback Form */}
           <form onSubmit={handleSubmit} className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-4">
             <div className="grid grid-cols-2 gap-2">
@@ -182,9 +198,19 @@ export default function FeedbackModal({ user, onClose }) {
 
           {/* Past Queries & Admin Clarifications */}
           <div className="space-y-3">
-            <h4 className="text-sm font-extrabold text-stone-900">
-              My Submitted Queries &amp; Admin Clarifications ({items.length})
-            </h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-extrabold text-stone-900">
+                My Submitted Queries, Doubts &amp; Admin Clarifications ({items.length})
+              </h4>
+              <button
+                type="button"
+                onClick={loadMyItems}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2.5 py-1 text-[11px] font-bold text-stone-600 hover:bg-stone-50"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Refresh
+              </button>
+            </div>
             {loading ? (
               <p className="text-xs text-stone-500">Loading your history...</p>
             ) : items.length === 0 ? (
