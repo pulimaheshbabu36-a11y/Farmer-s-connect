@@ -92,13 +92,14 @@ export default function NotificationCenter({
   onNavigate,
   onAppUpdated,
   buttonClassName = '',
-  pollMs = 12000,
+  pollMs = 6000,
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [liveToast, setLiveToast] = useState(null);
+  const [hidePermBanner, setHidePermBanner] = useState(() => sessionStorage.getItem('fc_hide_perm_prompt') === '1');
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem(SOUND_PREF_KEY) !== 'false');
   const [perm, setPerm] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -134,6 +135,11 @@ export default function NotificationCenter({
         const firstUnread = list.find((n) => !n.is_read);
         if (firstUnread) {
           setLiveToast(firstUnread);
+          const pushedKey = `fc_pushed_${firstUnread.id}`;
+          if (!sessionStorage.getItem(pushedKey)) {
+            sessionStorage.setItem(pushedKey, '1');
+            showBrowserNotification(firstUnread.title, firstUnread.message);
+          }
         }
         return;
       }
@@ -349,6 +355,34 @@ export default function NotificationCenter({
           </div>
         )}
       </div>
+
+      {/* One-tap Device / Browser Notification Permission Prompt */}
+      {perm === 'default' && !hidePermBanner && (
+        <div className="fixed bottom-4 left-4 z-40 max-w-sm rounded-2xl border-2 border-amber-400 bg-white px-4 py-3 shadow-xl fc-toast-in flex items-center gap-3 text-stone-900">
+          <BellRing className="h-5 w-5 text-amber-600 shrink-0" />
+          <div className="flex-1 text-[11px] font-semibold leading-snug">
+            {t('enableDeviceAlertsPrompt')}
+          </div>
+          <button
+            type="button"
+            onClick={requestDevicePermission}
+            className="shrink-0 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-800"
+          >
+            {t('enableBtn')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sessionStorage.setItem('fc_hide_perm_prompt', '1');
+              setHidePermBanner(true);
+            }}
+            aria-label="Dismiss notification prompt"
+            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Live Popup Notification Toast */}
       {liveToast && (
