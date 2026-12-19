@@ -18,6 +18,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "/api/index?__fc_path=$1"
+    },
+    {
       "source": "/((?!api/|assets/|icons/|images/|\\.well-known/|sw\\.js|manifest\\.webmanifest|privacy\\.html).*)",
       "destination": "/index.html"
     }
