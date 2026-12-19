@@ -7,7 +7,7 @@ const currentDir = import.meta?.url ? path.dirname(fileURLToPath(import.meta.url
 const rootDir = path.resolve(currentDir, '..');
 
 function isServerlessRuntime() {
-  return Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  return Boolean(process.env.NETLIFY || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 }
 
 function getPgUrl() {
