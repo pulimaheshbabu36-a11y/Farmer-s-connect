@@ -169,6 +169,14 @@
   .fc-pollen-float,
   .fc-leaf-drift,
   .fc-horizon-tractor,
+  .fc-plough-unit,
+  .fc-wheel-spin,
+  .fc-engine-rumble,
+  .fc-exhaust-puff,
+  .fc-soil-clod,
+  .fc-dust-plume,
+  .fc-furrow-reveal,
+  .fc-mist-drift,
   .fc-stalk-sway {
     animation: none;
     transform: none;
@@ -246,12 +254,95 @@
   }
 }
 
-@keyframes fcTractorCruise {
+@keyframes fcTractorPlough {
   0% {
-    transform: translateX(-80px);
+    left: -18%;
   }
   100% {
-    transform: translateX(calc(100vw + 80px));
+    left: 106%;
+  }
+}
+
+@keyframes fcFurrowReveal {
+  0%,
+  12% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.96;
+  }
+  92% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 0.96;
+  }
+  97%,
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 0;
+  }
+}
+
+@keyframes fcWheelSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fcEngineRumble {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes fcExhaustPuff {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-26px, -32px) scale(2);
+    opacity: 0;
+  }
+}
+
+@keyframes fcSoilClod {
+  0% {
+    transform: translate(0, 0) scale(0.9);
+    opacity: 0.9;
+  }
+  45% {
+    transform: translate(-14px, -14px) scale(1.1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-28px, 6px) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes fcDustPlume {
+  0% {
+    transform: translate(0, 0) scale(0.7);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-42px, -18px) scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes fcMistDrift {
+  0%,
+  100% {
+    transform: translateX(-2%);
+  }
+  50% {
+    transform: translateX(3%);
   }
 }
 
@@ -300,8 +391,38 @@
   animation: fcLeafDrift 10s ease-in-out infinite;
 }
 
-.fc-horizon-tractor {
-  animation: fcTractorCruise 36s linear infinite;
+.fc-plough-unit {
+  animation: fcTractorPlough 28s linear infinite;
+}
+
+.fc-furrow-reveal {
+  animation: fcFurrowReveal 28s linear infinite;
+}
+
+.fc-wheel-spin {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: fcWheelSpin 1.15s linear infinite;
+}
+
+.fc-engine-rumble {
+  animation: fcEngineRumble 0.28s ease-in-out infinite;
+}
+
+.fc-exhaust-puff {
+  animation: fcExhaustPuff 1.6s ease-out infinite;
+}
+
+.fc-soil-clod {
+  animation: fcSoilClod 0.75s ease-out infinite;
+}
+
+.fc-dust-plume {
+  animation: fcDustPlume 1.3s ease-out infinite;
+}
+
+.fc-mist-drift {
+  animation: fcMistDrift 18s ease-in-out infinite;
 }
 
 .fc-stalk-sway {
