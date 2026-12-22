@@ -159,8 +159,151 @@
   .fc-farm-card:hover .fc-farm-tractor,
   .fc-farm-card:hover .fc-farm-motif,
   .fc-farm-card:hover .fc-farm-motif-2,
-  .fc-farm-card:hover .fc-farm-shine {
+  .fc-farm-card:hover .fc-farm-shine,
+  .fc-sun-orb,
+  .fc-sun-rays,
+  .fc-emerald-aura,
+  .fc-cloud-1,
+  .fc-cloud-2,
+  .fc-bird-glide,
+  .fc-pollen-float,
+  .fc-leaf-drift,
+  .fc-horizon-tractor,
+  .fc-stalk-sway {
     animation: none;
     transform: none;
   }
+}
+
+/* Live Farming Page Background Animations */
+@keyframes fcSunPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.95;
+  }
+}
+
+@keyframes fcSunSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fcCloudDrift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(48px);
+  }
+}
+
+@keyframes fcBirdGlide {
+  0% {
+    transform: translateX(-10vw) translateY(6px);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(55vw) translateY(-14px);
+    opacity: 0;
+  }
+}
+
+@keyframes fcPollenFloat {
+  0%,
+  100% {
+    transform: translateY(0) translateX(0) scale(0.9);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-48px) translateX(18px) scale(1.15);
+    opacity: 0.75;
+  }
+}
+
+@keyframes fcLeafDrift {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-8deg);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translateY(-22px) translateX(14px) rotate(10deg);
+    opacity: 0.42;
+  }
+}
+
+@keyframes fcTractorCruise {
+  0% {
+    transform: translateX(-80px);
+  }
+  100% {
+    transform: translateX(calc(100vw + 80px));
+  }
+}
+
+@keyframes fcStalkSway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+    transform-origin: bottom center;
+  }
+  50% {
+    transform: rotate(5deg);
+    transform-origin: bottom center;
+  }
+}
+
+.fc-sun-orb {
+  animation: fcSunPulse 7s ease-in-out infinite;
+}
+
+.fc-sun-rays {
+  border-style: dashed;
+  animation: fcSunSpin 45s linear infinite;
+}
+
+.fc-emerald-aura {
+  animation: fcSunPulse 9s ease-in-out 1.5s infinite;
+}
+
+.fc-cloud-1 {
+  animation: fcCloudDrift 22s ease-in-out infinite;
+}
+
+.fc-cloud-2 {
+  animation: fcCloudDrift 28s ease-in-out reverse infinite;
+}
+
+.fc-bird-glide {
+  animation: fcBirdGlide 26s linear infinite;
+}
+
+.fc-pollen-float {
+  animation: fcPollenFloat 12s ease-in-out infinite;
+}
+
+.fc-leaf-drift {
+  animation: fcLeafDrift 10s ease-in-out infinite;
+}
+
+.fc-horizon-tractor {
+  animation: fcTractorCruise 36s linear infinite;
+}
+
+.fc-stalk-sway {
+  animation: fcStalkSway 4.2s ease-in-out infinite;
 }

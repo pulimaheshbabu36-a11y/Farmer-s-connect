@@ -12,6 +12,7 @@ import AdminDashboard from './components/AdminDashboard';
 import FeedbackModal from './components/FeedbackModal';
 import AIGuideWidget from './components/AIGuideWidget';
 import NotificationCenter from './components/NotificationCenter';
+import FarmingBackdrop from './components/FarmingBackdrop';
 
 function AppContent() {
   const { lang, setLang, t } = useLanguage();
@@ -210,10 +211,11 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f5f8f2]">
+    <div className="relative min-h-screen flex flex-col overflow-x-hidden">
+      <FarmingBackdrop />
       {/* New App Version Update Alert Banner */}
       {swUpdateReg && (
-        <div className="bg-amber-400 text-stone-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-center gap-3">
+        <div className="relative z-20 bg-amber-400 text-stone-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" />
             {t('appUpdateBanner')}
@@ -230,13 +232,13 @@ function AppContent() {
 
       {/* Announcement Banner controlled by Admin */}
       {siteStatus.announcement && !siteStatus.maintenance_mode && (
-        <div className="bg-emerald-900 text-emerald-50 text-center px-4 py-2 text-xs font-medium">
+        <div className="relative z-20 bg-gradient-to-r from-emerald-950 via-emerald-800 to-teal-900 text-emerald-50 text-center px-4 py-2 text-xs font-medium shadow-xs">
           🌾 {siteStatus.announcement}
         </div>
       )}
 
       {/* Public Navbar — Zero visible Admin links or buttons */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200">
+      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-emerald-200/70 shadow-xs">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div
             className="flex items-center gap-3 select-none"
@@ -348,7 +350,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
+      <main className="relative z-10 flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
         {adminSession && adminPortalPreview ? (
           <div className="space-y-5">
             <div className="rounded-2xl bg-stone-900 text-white px-4 py-3 shadow-md border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">
@@ -435,7 +437,7 @@ function AppContent() {
         )}
       </main>
 
-      <footer className="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+      <footer className="relative z-10 border-t border-emerald-200/70 bg-white/80 backdrop-blur-md py-5 px-4 text-center text-xs text-stone-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <span>{t('footerText')}</span>
         <a href="/privacy.html" className="font-semibold text-stone-600 hover:text-emerald-700 hover:underline">
           {t('privacyPolicy')}

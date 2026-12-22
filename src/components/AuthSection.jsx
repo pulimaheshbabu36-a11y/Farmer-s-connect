@@ -304,50 +304,73 @@ export default function AuthSection({ onAuthSuccess }) {
     <div className="mx-auto max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left Intro Card */}
       <div className="lg:col-span-5 space-y-5">
-        <div className="rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-green-800 p-7 text-white shadow-xl border border-emerald-700/60">
-          <div className="flex items-center gap-4 mb-5">
-            <img
-              src="/images/logo.jpg"
-              alt="Farmer's Connect"
-              className="h-20 w-20 rounded-full object-cover border-3 border-amber-300 shadow-lg bg-white"
-            />
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-800 p-7 text-white shadow-2xl border border-emerald-600/50">
+          <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-amber-400/15 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-10 -left-10 h-36 w-36 rounded-full bg-emerald-400/15 blur-2xl" />
+
+          <div className="relative z-10 flex items-center gap-4 mb-6">
+            <div className="relative shrink-0">
+              <div className="absolute -inset-1 rounded-full bg-gradient-to-tr from-amber-400 via-yellow-200 to-emerald-400 opacity-75 blur-[2px]" />
+              <img
+                src="/images/logo.jpg"
+                alt="Farmer's Connect"
+                className="relative h-20 w-20 rounded-full object-cover border-2 border-amber-200 shadow-lg bg-white"
+              />
+            </div>
             <div>
-              <span className="inline-block rounded-full bg-amber-400/20 px-3 py-0.5 text-xs font-bold text-amber-200 border border-amber-300/30">
-                {t('agriMarketplace')}
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-0.5 text-[11px] font-extrabold text-amber-200 border border-amber-300/35">
+                🌾 {t('agriMarketplace')}
               </span>
-              <h1 className="text-2xl font-extrabold tracking-tight mt-1">Farmer&apos;s Connect</h1>
-              <p className="text-xs text-emerald-100">{t('connectingTagline')}</p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1 text-white">
+                Farmer&apos;s Connect
+              </h1>
+              <p className="text-xs text-emerald-100/95">{t('connectingTagline')}</p>
             </div>
           </div>
 
-          <div className="space-y-3 text-sm text-emerald-50">
-            <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
-              <Sprout className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+          <div className="relative z-10 space-y-3 text-sm text-emerald-50">
+            <div className="fc-farm-card flex gap-3 rounded-2xl bg-white/10 hover:bg-white/15 backdrop-blur-xs border border-white/15 p-3.5">
+              <span className="fc-farm-shine" aria-hidden="true" />
+              <div className="fc-farm-icon flex h-9 w-9 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 shrink-0">
+                <Sprout className="h-5 w-5" />
+              </div>
               <div>
-                <div className="font-bold">{t('forFarmers')}</div>
-                <p className="text-xs text-emerald-100/90">{t('forFarmersDesc')}</p>
+                <div className="font-extrabold text-white">{t('forFarmers')}</div>
+                <p className="text-xs text-emerald-100/90 mt-0.5 leading-relaxed">{t('forFarmersDesc')}</p>
               </div>
             </div>
-            <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
-              <Store className="h-5 w-5 text-emerald-300 shrink-0 mt-0.5" />
+            <div className="fc-farm-card flex gap-3 rounded-2xl bg-white/10 hover:bg-white/15 backdrop-blur-xs border border-white/15 p-3.5">
+              <span className="fc-farm-shine" aria-hidden="true" />
+              <div className="fc-farm-icon flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-200 shrink-0">
+                <Store className="h-5 w-5" />
+              </div>
               <div>
-                <div className="font-bold">{t('forShopOwners')}</div>
-                <p className="text-xs text-emerald-100/90">{t('forShopOwnersDesc')}</p>
+                <div className="font-extrabold text-white">{t('forShopOwners')}</div>
+                <p className="text-xs text-emerald-100/90 mt-0.5 leading-relaxed">{t('forShopOwnersDesc')}</p>
               </div>
             </div>
-            <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
-              <ShoppingBag className="h-5 w-5 text-amber-200 shrink-0 mt-0.5" />
+            <div className="fc-farm-card flex gap-3 rounded-2xl bg-white/10 hover:bg-white/15 backdrop-blur-xs border border-white/15 p-3.5">
+              <span className="fc-farm-shine" aria-hidden="true" />
+              <div className="fc-farm-icon flex h-9 w-9 items-center justify-center rounded-xl bg-amber-300/20 text-amber-200 shrink-0">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
               <div>
-                <div className="font-bold">{t('forMerchants')}</div>
-                <p className="text-xs text-emerald-100/90">{t('forMerchantsDesc')}</p>
+                <div className="font-extrabold text-white">{t('forMerchants')}</div>
+                <p className="text-xs text-emerald-100/90 mt-0.5 leading-relaxed">{t('forMerchantsDesc')}</p>
               </div>
             </div>
+          </div>
+
+          <div className="relative z-10 mt-5 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-amber-200/95">
+            <span>🌱 13 Indian Languages</span>
+            <span>📍 Live GPS Shops</span>
+            <span>🚜 Equipment &amp; Yield</span>
           </div>
         </div>
       </div>
 
       {/* Right Auth Card */}
-      <div className="lg:col-span-7 rounded-3xl bg-white p-6 sm:p-8 shadow-xl border border-stone-200">
+      <div className="lg:col-span-7 rounded-3xl bg-white/92 backdrop-blur-md p-6 sm:p-8 shadow-2xl border border-emerald-200/80 ring-1 ring-white/80">
         {/* Role Switcher: Farmer, Shop Owner, and Buyer / Merchant */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-6">
           <button
@@ -356,13 +379,13 @@ export default function AuthSection({ onAuthSuccess }) {
               setRole('farmer');
               setError('');
             }}
-            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
+            className={`fc-farm-card flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-extrabold transition ${
               role === 'farmer'
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                ? 'border-emerald-600 bg-gradient-to-br from-emerald-50 to-green-100/70 text-emerald-950 shadow-sm'
+                : 'border-stone-200 bg-stone-50/80 text-stone-600 hover:border-emerald-300'
             }`}
           >
-            <Sprout className="h-4 w-4 shrink-0" />
+            <Sprout className="h-4 w-4 shrink-0 text-emerald-700" />
             {t('farmerSection')}
           </button>
           <button
@@ -371,13 +394,13 @@ export default function AuthSection({ onAuthSuccess }) {
               setRole('shop_owner');
               setError('');
             }}
-            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
+            className={`fc-farm-card flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-extrabold transition ${
               role === 'shop_owner'
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                ? 'border-emerald-600 bg-gradient-to-br from-emerald-50 to-teal-100/70 text-emerald-950 shadow-sm'
+                : 'border-stone-200 bg-stone-50/80 text-stone-600 hover:border-emerald-300'
             }`}
           >
-            <Store className="h-4 w-4 shrink-0" />
+            <Store className="h-4 w-4 shrink-0 text-emerald-700" />
             {t('shopOwnerSection')}
           </button>
           <button
@@ -386,13 +409,13 @@ export default function AuthSection({ onAuthSuccess }) {
               setRole('merchant');
               setError('');
             }}
-            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
+            className={`fc-farm-card flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-extrabold transition ${
               role === 'merchant'
-                ? 'border-amber-500 bg-amber-50 text-amber-950'
-                : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                ? 'border-amber-500 bg-gradient-to-br from-amber-50 to-orange-100/70 text-amber-950 shadow-sm'
+                : 'border-stone-200 bg-stone-50/80 text-stone-600 hover:border-amber-300'
             }`}
           >
-            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <ShoppingBag className="h-4 w-4 shrink-0 text-amber-700" />
             {t('merchantSection')}
           </button>
         </div>
@@ -1155,7 +1178,7 @@ export default function AuthSection({ onAuthSuccess }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-800 disabled:opacity-60 transition"
+              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg hover:shadow-xl hover:brightness-105 disabled:opacity-60 transition"
             >
               {loading
                 ? t('pleaseWait')
