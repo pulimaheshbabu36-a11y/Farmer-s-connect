@@ -521,7 +521,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
             <p className="text-xs text-stone-500">{t('shopRegSub')}</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Shop Name *</label>
               <input
@@ -553,8 +553,8 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 gap-3">
+            <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Shop Full Address *</label>
               <input
                 required
@@ -608,7 +608,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                 📍 Detect My Shop GPS
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-600 mb-1">Latitude</label>
                 <input
@@ -652,7 +652,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
           </div>
 
           {/* Delivery & Photos */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-4">
             <div className="rounded-2xl border border-stone-200 p-4 space-y-3">
               <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
@@ -714,9 +714,9 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
 
       {/* TAB 2: INVENTORY & BARCODE SCANNING */}
       {tab === 'inventory' && shop && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 gap-4 items-start">
           {/* Left: Add Product + Barcode Scanner */}
-          <div className="lg:col-span-5 rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-stone-900">
                 {editingId ? 'Update Product Details' : 'Add Product to Shop'}
@@ -771,7 +771,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">Product Name *</label>
                   <input
@@ -1001,8 +1001,8 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
           </div>
 
           {/* Right: Shop Product List + Save & Publish */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm">
+          <div className="space-y-4">
+            <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                   <h3 className="text-base font-extrabold text-stone-900">Your Shop Product List</h3>

@@ -210,6 +210,9 @@ function AppContent() {
     }
   }
 
+  const isWideAdmin = Boolean(adminSession && !adminPortalPreview);
+  const shellWidth = isWideAdmin ? 'max-w-7xl' : 'max-w-[460px]';
+
   return (
     <div className="relative min-h-screen flex flex-col overflow-x-hidden">
       <FarmingBackdrop />
@@ -237,41 +240,43 @@ function AppContent() {
         </div>
       )}
 
-      {/* Public Navbar — Zero visible Admin links or buttons */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-emerald-200/70 shadow-xs">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+      {/* Public Navbar — Mobile App Header */}
+      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-emerald-200/70 shadow-xs">
+        <div className={`mx-auto w-full ${shellWidth} px-3.5 py-2.5 flex items-center justify-between gap-2`}>
           <div
-            className="flex items-center gap-3 select-none"
+            className="flex items-center gap-2.5 select-none min-w-0"
             onDoubleClick={() => setShowAdminGate(true)}
           >
             <img
               src="/images/logo.jpg"
               alt="Farmer's Connect Logo"
-              className="h-12 w-12 rounded-full object-cover border-2 border-emerald-700 shadow-xs"
+              className="h-9 w-9 rounded-full object-cover border-2 border-emerald-700 shadow-xs shrink-0"
             />
-            <div>
-              <div className="text-lg font-extrabold tracking-tight text-emerald-950">
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold tracking-tight text-emerald-950 truncate">
                 Farmer&apos;s Connect
               </div>
-              <div className="text-[11px] font-semibold text-stone-500">
-                {t('siteTagline')}
-              </div>
+              {user && (
+                <div className="text-[10px] font-bold text-emerald-700 truncate">
+                  {user.name}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
             {!adminSession && (
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-bold text-emerald-950">
+              <label className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/80 px-2 py-1.5 text-[11px] font-bold text-emerald-950">
                 <Languages className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
                 <select
                   aria-label="Select website language"
                   value={lang}
                   onChange={(e) => setLang(e.target.value)}
-                  className="bg-transparent text-xs font-bold text-emerald-950 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-[11px] font-bold text-emerald-950 focus:outline-none cursor-pointer max-w-[88px]"
                 >
                   {INDIAN_LANGUAGES.map((opt) => (
                     <option key={opt.code} value={opt.code}>
-                      {opt.nativeLabel} ({opt.englishLabel})
+                      {opt.nativeLabel}
                     </option>
                   ))}
                 </select>
@@ -282,10 +287,10 @@ function AppContent() {
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100 transition"
+                title={t('installAppBtn')}
+                className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 transition"
               >
                 <Download className="h-3.5 w-3.5 text-emerald-700" />
-                <span>{t('installAppBtn')}</span>
               </button>
             )}
 
@@ -293,7 +298,7 @@ function AppContent() {
               <button
                 type="button"
                 onClick={() => setShowAiGuide(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-xs hover:bg-emerald-800 transition"
               >
                 <Bot className="h-3.5 w-3.5 text-amber-200" />
                 <span>{t('aiGuideBtn')}</span>
@@ -309,40 +314,21 @@ function AppContent() {
                   onNavigate={handleNotificationNavigate}
                   onAppUpdated={() => loadSiteStatus()}
                 />
-                <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
-                  {user.role === 'shop_owner' ? (
-                    <Store className="h-3.5 w-3.5 text-emerald-700" />
-                  ) : user.role === 'merchant' ? (
-                    <ShoppingBag className="h-3.5 w-3.5 text-amber-700" />
-                  ) : (
-                    <Sprout className="h-3.5 w-3.5 text-emerald-700" />
-                  )}
-                  <span>{user.name}</span>
-                  <span className="text-emerald-600">
-                    (
-                    {user.role === 'shop_owner'
-                      ? t('shopOwnerWord')
-                      : user.role === 'merchant'
-                        ? t('merchantWord')
-                        : t('farmerWord')}
-                    )
-                  </span>
-                </div>
                 <button
                   type="button"
                   onClick={() => setShowFeedbackModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  title={t('queriesFeedback')}
+                  className="inline-flex items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 p-1.5 text-emerald-900 hover:bg-emerald-100"
                 >
-                  <MessageCircleQuestion className="h-3.5 w-3.5 text-emerald-700" />
-                  {t('queriesFeedback')}
+                  <MessageCircleQuestion className="h-4 w-4 text-emerald-700" />
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                  title={t('signOut')}
+                  className="inline-flex items-center justify-center rounded-xl border border-stone-300 bg-white p-1.5 text-stone-700 hover:bg-stone-100"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  {t('signOut')}
+                  <LogOut className="h-4 w-4" />
                 </button>
               </>
             )}
@@ -350,7 +336,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
+      <main className={`relative z-10 flex-1 mx-auto w-full ${shellWidth} px-3 py-5`}>
         {adminSession && adminPortalPreview ? (
           <div className="space-y-5">
             <div className="rounded-2xl bg-stone-900 text-white px-4 py-3 shadow-md border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">
@@ -437,8 +423,7 @@ function AppContent() {
         )}
       </main>
 
-      <footer className="relative z-10 border-t border-emerald-200/70 bg-white/80 backdrop-blur-md py-5 px-4 text-center text-xs text-stone-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-        <span>{t('footerText')}</span>
+      <footer className={`relative z-10 mx-auto w-full ${shellWidth} border-t border-emerald-200/70 bg-white/80 backdrop-blur-md py-3.5 px-4 text-center text-[11px] text-stone-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5`}>
         <a href="/privacy.html" className="font-semibold text-stone-600 hover:text-emerald-700 hover:underline">
           {t('privacyPolicy')}
         </a>

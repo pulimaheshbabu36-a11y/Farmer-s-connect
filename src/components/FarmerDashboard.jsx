@@ -359,7 +359,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     ];
     return (
       <div className="rounded-3xl bg-white border border-stone-200/90 shadow-sm overflow-hidden">
-        <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 px-5 py-4 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 px-4 py-3.5 text-white flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -819,19 +819,19 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {page === 'hub' && (
         <div className="space-y-7">
           {/* Rich Hero Banner with GPS, Live Search, Stats & AI Help */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 p-6 sm:p-8 text-white shadow-xl">
-            <div className="relative z-10 space-y-6">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-3 py-1 text-[11px] font-extrabold text-amber-200">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Farmer&apos;s Connect • Complete Farm &amp; Mandi Hub
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 p-4 text-white shadow-xl">
+            <div className="relative z-10 space-y-4">
+              <div className="flex flex-col gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-200">
+                    <Sparkles className="h-3 w-3" />
+                    Farmer&apos;s Connect
                   </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  <h2 className="text-xl font-extrabold tracking-tight">
                     {t('welcomeWord')}, {user.name}
                   </h2>
-                  <p className="text-xs sm:text-sm text-emerald-100/90 max-w-2xl">
-                    Select a dedicated category page below to browse local agri shops, compare fertilizers &amp; crop medicines, buy/sell farming equipment, or sell your harvest directly to merchants.
+                  <p className="text-xs text-emerald-100/90">
+                    Select a category below to browse shops, equipment, or sell harvest.
                   </p>
                 </div>
 
@@ -867,7 +867,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               </div>
 
               {/* Quick Search Bar Inside Hero */}
-              <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
+              <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2">
                 <div className="relative flex-1">
                   <Search className="absolute left-4 top-3.5 h-4 w-4 text-emerald-700" />
                   <input
@@ -886,7 +886,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               </form>
 
               {/* Quick Live Stats Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => navigateTo('shops')}
@@ -949,7 +949,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               {/* Nearby Shops Card */}
               <button
                 type="button"
@@ -1034,7 +1034,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               <p className="text-xs text-stone-500">Machinery, livestock, direct crop selling, and live shop replies</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 gap-3.5">
               {/* Equipment & Livestock */}
               <button
                 type="button"
@@ -1128,8 +1128,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           </div>
 
           {/* SECTION 3: SMART FARMING ADVISORY & QUICK HELP */}
-          <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+          <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-2.5 w-full">
               <div className="rounded-2xl bg-emerald-50/70 border border-emerald-100 p-3.5 space-y-1">
                 <div className="text-xs font-extrabold text-emerald-900">✓ Verify Net Weight &amp; MRP</div>
                 <p className="text-[11px] text-stone-600">Compare bag weight (45kg/50kg/1L) &amp; shop photos before placing an order.</p>
@@ -1144,7 +1144,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               </div>
             </div>
 
-            <div className="flex flex-wrap lg:flex-col gap-2 shrink-0 w-full lg:w-auto">
+            <div className="flex flex-col gap-2 w-full">
               {onOpenAiGuide && (
                 <button
                   type="button"
@@ -1184,7 +1184,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           ) : displayedShops.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{displayedShops.map(renderShopCard)}</div>
+            <div className="grid grid-cols-1 gap-4">{displayedShops.map(renderShopCard)}</div>
           )}
         </div>
       )}
@@ -1338,7 +1338,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   {activeShopDetail.products
                     .filter((p) => {
                       const catOk = shopDetailCatFilter === 'all' || p.category === shopDetailCatFilter;
@@ -1405,12 +1405,12 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             displayedShops.length === 0 ? (
               renderEmptyState()
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{displayedShops.map(renderShopCard)}</div>
+              <div className="grid grid-cols-1 gap-4">{displayedShops.map(renderShopCard)}</div>
             )
           ) : displayedProducts.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 gap-4">
               {displayedProducts.map(renderProductCard)}
             </div>
           )}
@@ -1454,7 +1454,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           ) : displayedProducts.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 gap-4">
               {displayedProducts.map(renderProductCard)}
             </div>
           )}
@@ -1674,7 +1674,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 )
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3">
                   <div className="text-[11px] text-stone-500 font-semibold">Net Weight</div>
                   <div className="text-base font-extrabold text-stone-900">{selectedProduct.net_weight}</div>

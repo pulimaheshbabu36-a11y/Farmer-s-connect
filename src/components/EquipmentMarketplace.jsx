@@ -306,9 +306,9 @@ export default function EquipmentMarketplace({ user, location }) {
 
       {/* Sell / List Equipment Form */}
       {showPostForm && (
-        <form onSubmit={handleCreateListing} className="rounded-3xl bg-white border border-emerald-300 p-6 shadow-md space-y-4">
-          <h4 className="text-base font-extrabold text-emerald-950">List Farming Equipment, Irrigation Item, or Livestock</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form onSubmit={handleCreateListing} className="rounded-3xl bg-white border border-emerald-300 p-4 shadow-md space-y-3.5">
+          <h4 className="text-sm font-extrabold text-emerald-950">List Farming Equipment, Irrigation Item, or Livestock</h4>
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Condition *</label>
               <select
@@ -353,8 +353,8 @@ export default function EquipmentMarketplace({ user, location }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="sm:col-span-2">
+          <div className="grid grid-cols-1 gap-3">
+            <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Title / Model Name *</label>
               <input
                 required
@@ -386,7 +386,7 @@ export default function EquipmentMarketplace({ user, location }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Quantity Available</label>
               <input
@@ -512,7 +512,7 @@ export default function EquipmentMarketplace({ user, location }) {
           No matching farming products found. Try clearing filters or post a new listing!
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4">
           {items.map((it) => {
             const catMeta = getEquipmentCategoryMeta(it.category);
             const isMine = it.seller_id === user.id;
@@ -615,7 +615,7 @@ export default function EquipmentMarketplace({ user, location }) {
 
       {/* Incoming Seller Requests & My Outgoing Requests */}
       {(incoming.length > 0 || outgoing.length > 0) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-4">
           {outgoing.length > 0 && (
             <div className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm space-y-3">
               <h4 className="text-sm font-extrabold text-stone-900">My Equipment / Livestock Buy Requests ({outgoing.length})</h4>

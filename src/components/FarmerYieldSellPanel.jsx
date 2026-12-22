@@ -244,11 +244,11 @@ export default function FarmerYieldSellPanel({ user, location }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 gap-4 items-start">
         {/* LEFT: Post New Crop Yield for Merchants */}
         <form
           onSubmit={handleCreateYield}
-          className="lg:col-span-5 rounded-3xl bg-white border border-stone-200 p-6 shadow-sm space-y-4"
+          className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm space-y-3.5"
         >
           <div className="border-b border-stone-200 pb-3">
             <h3 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
@@ -260,7 +260,7 @@ export default function FarmerYieldSellPanel({ user, location }) {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">Crop Category (All India) *</label>
               <select
@@ -485,9 +485,9 @@ export default function FarmerYieldSellPanel({ user, location }) {
         </form>
 
         {/* RIGHT: My Listed Yields + Incoming Buyer Offers */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-4">
           {/* Buyer Offers Received */}
-          <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-sm space-y-4">
+          <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-stone-900">
                 Buyer / Merchant Offers Received ({offers.filter((o) => o.status === 'new').length} new)

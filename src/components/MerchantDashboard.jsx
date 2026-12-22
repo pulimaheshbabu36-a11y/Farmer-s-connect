@@ -125,8 +125,8 @@ export default function MerchantDashboard({ user, navSignal }) {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm space-y-3">
+        <div className="flex flex-col gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-stone-900 flex items-center gap-2">
               <ShoppingBag className="h-5 w-5 text-amber-600" />
@@ -346,7 +346,7 @@ export default function MerchantDashboard({ user, navSignal }) {
               No crop yield listings match these filters right now.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 gap-4">
               {yields.map((y) => (
                 <div key={y.id} className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm flex flex-col justify-between gap-3">
                   <div className="space-y-2.5">
@@ -455,7 +455,7 @@ export default function MerchantDashboard({ user, navSignal }) {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3">
                   <div className="text-stone-500 font-semibold">Stock Available</div>
                   <div className="text-sm font-extrabold text-stone-900">{selectedYield.quantity} {selectedYield.unit}</div>
