@@ -219,28 +219,69 @@ export default function AuthSection({ onAuthSuccess }) {
   return (
     <div className="mx-auto w-full max-w-md">
       <div className="rounded-3xl bg-white/95 backdrop-blur-md p-5 sm:p-6 shadow-2xl border border-emerald-200/80 ring-1 ring-white/80 space-y-4">
-        {/* Live Animated Brand Emblem */}
-        <div className="flex flex-col items-center justify-center gap-2 pb-1">
-          <div className="fc-logo-stage">
-            <span className="fc-logo-glow" aria-hidden="true" />
-            <span className="fc-logo-ripple" aria-hidden="true" />
-            <span className="fc-logo-ripple fc-logo-ripple-delay" aria-hidden="true" />
-            <span className="fc-logo-orbit" aria-hidden="true" />
-            <span className="fc-logo-orbit-inner" aria-hidden="true" />
-            <span className="fc-logo-satellites" aria-hidden="true">
-              <span
-                className="fc-logo-dot bg-amber-400 text-amber-400"
-                style={{ top: '-1px', left: '50%', transform: 'translateX(-50%)' }}
-              />
-              <span
-                className="fc-logo-dot bg-emerald-500 text-emerald-500"
-                style={{ bottom: '8px', left: '8px' }}
-              />
-              <span
-                className="fc-logo-dot bg-lime-400 text-lime-400"
-                style={{ bottom: '8px', right: '8px' }}
-              />
-            </span>
+        {/* Live Farming Wreath & Sunrise Emblem */}
+        <div className="flex flex-col items-center justify-center gap-1.5 pb-1">
+          <div className="fc-farm-logo-stage">
+            <span className="fc-farm-sunbeams" aria-hidden="true" />
+            <span className="fc-farm-sunhalo" aria-hidden="true" />
+
+            {/* Swaying Golden Wheat / Paddy Stalk Wreath & Sprouting Leaves */}
+            <svg viewBox="0 0 118 92" className="fc-wreath-svg" aria-hidden="true">
+              {/* Left swaying paddy/wheat stalk */}
+              <g className="fc-wreath-left">
+                <path
+                  d="M54 83 C30 78, 17 58, 22 30"
+                  fill="none"
+                  stroke="#15803d"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                {/* Golden grains along left arc */}
+                <ellipse cx="33" cy="74" rx="4.5" ry="2.2" transform="rotate(24 33 74)" fill="#f59e0b" />
+                <ellipse cx="26" cy="66" rx="4.8" ry="2.2" transform="rotate(42 26 66)" fill="#fbbf24" />
+                <ellipse cx="21" cy="57" rx="4.8" ry="2.2" transform="rotate(62 21 57)" fill="#f59e0b" />
+                <ellipse cx="19" cy="47" rx="4.5" ry="2.1" transform="rotate(80 19 47)" fill="#fbbf24" />
+                <ellipse cx="20" cy="37" rx="4.2" ry="2" transform="rotate(98 20 37)" fill="#f59e0b" />
+                <ellipse cx="24" cy="27" rx="3.8" ry="1.8" transform="rotate(115 24 27)" fill="#fbbf24" />
+                {/* Inner green leaves */}
+                <path d="M35 72 Q25 69 22 61 Q31 64 35 72Z" fill="#16a34a" />
+                <path d="M24 52 Q14 48 13 40 Q22 43 24 52Z" fill="#22c55e" />
+              </g>
+
+              {/* Right swaying paddy/wheat stalk */}
+              <g className="fc-wreath-right">
+                <path
+                  d="M64 83 C88 78, 101 58, 96 30"
+                  fill="none"
+                  stroke="#15803d"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                {/* Golden grains along right arc */}
+                <ellipse cx="85" cy="74" rx="4.5" ry="2.2" transform="rotate(-24 85 74)" fill="#f59e0b" />
+                <ellipse cx="92" cy="66" rx="4.8" ry="2.2" transform="rotate(-42 92 66)" fill="#fbbf24" />
+                <ellipse cx="97" cy="57" rx="4.8" ry="2.2" transform="rotate(-62 97 57)" fill="#f59e0b" />
+                <ellipse cx="99" cy="47" rx="4.5" ry="2.1" transform="rotate(-80 99 47)" fill="#fbbf24" />
+                <ellipse cx="98" cy="37" rx="4.2" ry="2" transform="rotate(-98 98 37)" fill="#f59e0b" />
+                <ellipse cx="94" cy="27" rx="3.8" ry="1.8" transform="rotate(-115 94 27)" fill="#fbbf24" />
+                {/* Inner green leaves */}
+                <path d="M83 72 Q93 69 96 61 Q87 64 83 72Z" fill="#16a34a" />
+                <path d="M94 52 Q104 48 105 40 Q96 43 94 52Z" fill="#22c55e" />
+              </g>
+
+              {/* Top twin sprouting leaves */}
+              <g className="fc-leaf-crown">
+                <path d="M59 13 Q50 5 46 11 Q53 16 59 13Z" fill="#16a34a" />
+                <path d="M59 13 Q68 5 72 11 Q65 16 59 13Z" fill="#22c55e" />
+              </g>
+
+              {/* Drifting golden harvest pollen / morning dew sparkles */}
+              <circle cx="15" cy="40" r="2.2" fill="#fbbf24" className="fc-pollen-dot" />
+              <circle cx="103" cy="42" r="2.2" fill="#34d399" className="fc-pollen-dot" style={{ animationDelay: '1.1s' }} />
+              <circle cx="30" cy="22" r="1.9" fill="#fde047" className="fc-pollen-dot" style={{ animationDelay: '2.1s' }} />
+              <circle cx="88" cy="24" r="1.9" fill="#4ade80" className="fc-pollen-dot" style={{ animationDelay: '0.6s' }} />
+            </svg>
+
             <div className="fc-logo-core">
               <img
                 src="/images/logo.jpg"

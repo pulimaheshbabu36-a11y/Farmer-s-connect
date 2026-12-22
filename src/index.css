@@ -543,8 +543,8 @@
   animation: fcStalkSway 6.5s ease-in-out infinite;
 }
 
-/* Stylish live aura & orbital ring around Sign In logo */
-@keyframes fcLogoSpin {
+/* Farming-themed sunrise rays, swaying paddy/wheat wreath, and pollen sparks around Sign In logo */
+@keyframes fcSunRayRotate {
   from {
     transform: rotate(0deg);
   }
@@ -553,34 +553,49 @@
   }
 }
 
-@keyframes fcLogoSpinReverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes fcLogoPulseGlow {
+@keyframes fcWreathSwayLeft {
   0%,
   100% {
-    transform: scale(0.95);
-    opacity: 0.55;
+    transform: rotate(0deg) scale(1);
   }
   50% {
-    transform: scale(1.12);
-    opacity: 0.92;
+    transform: rotate(-4.5deg) scale(1.03);
   }
 }
 
-@keyframes fcLogoRipple {
+@keyframes fcWreathSwayRight {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(4.5deg) scale(1.03);
+  }
+}
+
+@keyframes fcSproutBreathe {
+  0%,
+  100% {
+    transform: scale(0.95) rotate(-3deg);
+  }
+  50% {
+    transform: scale(1.08) rotate(4deg);
+  }
+}
+
+@keyframes fcPollenRise {
   0% {
-    transform: scale(0.82);
-    opacity: 0.65;
+    transform: translateY(8px) scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.7;
   }
   100% {
-    transform: scale(1.42);
+    transform: translateY(-20px) scale(1.05);
     opacity: 0;
   }
 }
@@ -610,94 +625,81 @@
   }
 }
 
-.fc-logo-stage {
+.fc-farm-logo-stage {
   position: relative;
-  width: 84px;
-  height: 84px;
+  width: 118px;
+  height: 92px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.fc-logo-glow {
+.fc-farm-sunbeams {
   position: absolute;
-  inset: 4px;
+  width: 92px;
+  height: 92px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.42) 0%, rgba(245, 158, 11, 0.28) 55%, transparent 75%);
-  filter: blur(8px);
-  animation: fcLogoPulseGlow 3.6s ease-in-out infinite;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.24) 0deg 14deg,
+    transparent 14deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 35%, transparent 72%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 35%, transparent 72%);
+  animation: fcSunRayRotate 24s linear infinite;
   pointer-events: none;
 }
 
-.fc-logo-ripple {
+.fc-farm-sunhalo {
   position: absolute;
-  inset: 6px;
+  width: 78px;
+  height: 78px;
   border-radius: 9999px;
-  border: 1.5px solid rgba(16, 185, 129, 0.55);
-  animation: fcLogoRipple 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.38) 0%, rgba(16, 185, 129, 0.28) 60%, transparent 78%);
+  filter: blur(6px);
+  animation: fcSproutBreathe 4.2s ease-in-out infinite;
   pointer-events: none;
 }
 
-.fc-logo-ripple-delay {
-  animation-delay: 1.6s;
-  border-color: rgba(245, 158, 11, 0.48);
-}
-
-.fc-logo-orbit {
+.fc-wreath-svg {
   position: absolute;
   inset: 0;
-  border-radius: 9999px;
-  padding: 2.5px;
-  background: conic-gradient(
-    from 0deg,
-    #059669 0deg,
-    #34d399 75deg,
-    transparent 125deg,
-    #f59e0b 195deg,
-    #fbbf24 250deg,
-    transparent 310deg,
-    #059669 360deg
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: fcLogoSpin 6s linear infinite;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
 
-.fc-logo-orbit-inner {
-  position: absolute;
-  inset: 6px;
-  border-radius: 9999px;
-  border: 1.5px dashed rgba(16, 185, 129, 0.45);
-  animation: fcLogoSpinReverse 12s linear infinite;
-  pointer-events: none;
+.fc-wreath-left {
+  transform-origin: 59px 84px;
+  animation: fcWreathSwayLeft 4.4s ease-in-out infinite;
 }
 
-.fc-logo-satellites {
-  position: absolute;
-  inset: -1px;
-  animation: fcLogoSpin 6s linear infinite;
-  pointer-events: none;
+.fc-wreath-right {
+  transform-origin: 59px 84px;
+  animation: fcWreathSwayRight 4.4s ease-in-out infinite;
 }
 
-.fc-logo-dot {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-  box-shadow: 0 0 8px currentColor;
+.fc-leaf-crown {
+  transform-origin: 59px 12px;
+  animation: fcSproutBreathe 3.8s ease-in-out infinite;
+}
+
+.fc-pollen-dot {
+  animation: fcPollenRise 3.4s ease-out infinite;
 }
 
 .fc-logo-core {
   position: relative;
-  width: 62px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
   border-radius: 9999px;
   overflow: hidden;
-  border: 2px solid #ffffff;
-  box-shadow: 0 8px 20px -4px rgba(6, 95, 70, 0.4), 0 0 0 1.5px rgba(5, 150, 105, 0.35);
+  border: 2.5px solid #fef3c7;
+  box-shadow:
+    0 8px 20px -4px rgba(6, 95, 70, 0.42),
+    0 0 0 2px rgba(21, 128, 61, 0.55);
   background: #ffffff;
   animation: fcLogoFloat 4.2s ease-in-out infinite;
 }
@@ -707,6 +709,6 @@
   inset: -20%;
   width: 45%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
-  animation: fcLogoGlint 4.8s ease-in-out infinite;
+  animation: fcLogoGlint 5.2s ease-in-out infinite;
   pointer-events: none;
 }
