@@ -1,5 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Sprout, Store, ShoppingBag, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
+import {
+  Sprout,
+  Store,
+  ShoppingBag,
+  MapPin,
+  Lock,
+  Phone,
+  User,
+  Mail,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Upload,
+  Video,
+  Image as ImageIcon,
+  X,
+} from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
   apiFetch,
@@ -8,7 +25,9 @@ import {
   saveRememberedAccount,
   getRememberedAccount,
   clearRememberedAccount,
+  uploadMediaToServer,
 } from '../api';
+import { CROP_CATEGORIES, YIELD_UNITS, getCropCategoryMeta } from '../cropCatalog';
 import {
   formatFirebaseError,
   initFirebaseAuth,
@@ -42,6 +61,22 @@ export default function AuthSection({ onAuthSuccess }) {
     latitude: 16.4307,
     longitude: 80.5683,
   });
+  const [includeYield, setIncludeYield] = useState(false);
+  const [yieldForm, setYieldForm] = useState({
+    crop_category: CROP_CATEGORIES[0].id,
+    variety_type: CROP_CATEGORIES[0].varieties[0],
+    custom_variety: '',
+    quantity: 20,
+    unit: CROP_CATEGORIES[0].defaultUnit,
+    price_per_unit: '',
+    quality_grade: '',
+    harvest_date: '',
+    description: '',
+    video_url: '',
+    delivery_available: false,
+  });
+  const [yieldPhotoItems, setYieldPhotoItems] = useState([]);
+  const [yieldVideoItem, setYieldVideoItem] = useState(null);
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -103,6 +138,49 @@ export default function AuthSection({ onAuthSuccess }) {
     }
   }
 
+  async function publishRegistrationYield(createdUser) {
+    if (!includeYield || createdUser?.role !== 'farmer') return;
+    const catMeta = getCropCategoryMeta(yieldForm.crop_category);
+    const finalVariety =
+      yieldForm.variety_type === '__custom__' ? yieldForm.custom_variety.trim() : yieldForm.variety_type;
+    if (!finalVariety) return;
+
+    const uploadedPhotos = [];
+    for (const pItem of yieldPhotoItems) {
+      const res = await uploadMediaToServer(pItem.file);
+      if (res?.url) uploadedPhotos.push(res.url);
+    }
+
+    let finalVideoUrl = yieldForm.video_url.trim();
+    if (yieldVideoItem?.file) {
+      const vRes = await uploadMediaToServer(yieldVideoItem.file);
+      if (vRes?.url) finalVideoUrl = vRes.url;
+    }
+
+    await apiFetch('/api/yields', {
+      method: 'POST',
+      body: JSON.stringify({
+        crop_category: catMeta.id,
+        crop_name: catMeta.label,
+        variety_type: finalVariety,
+        quantity: Math.max(0.1, Number(yieldForm.quantity || 1)),
+        unit: yieldForm.unit,
+        price_per_unit: Number(yieldForm.price_per_unit || 0),
+        quality_grade: yieldForm.quality_grade,
+        harvest_date: yieldForm.harvest_date,
+        description: yieldForm.description,
+        photos: uploadedPhotos,
+        video_url: finalVideoUrl || null,
+        location_name: form.location_name,
+        latitude: form.latitude,
+        longitude: form.longitude,
+        contact_number: createdUser.phone || form.phone,
+        delivery_available: yieldForm.delivery_available,
+      }),
+    });
+    sessionStorage.setItem('fc_open_farmer_tab', 'sell_yield');
+  }
+
   async function exchangeFirebaseToken(idToken, extraName = '') {
     const data = await apiFetch('/api/auth/firebase', {
       method: 'POST',
@@ -118,6 +196,11 @@ export default function AuthSection({ onAuthSuccess }) {
       }),
     });
     setToken(data.token, rememberMe);
+    if (mode === 'register') {
+      await publishRegistrationYield(data.user).catch((err) => {
+        console.error('Yield publish after registration:', err);
+      });
+    }
     applyRememberedPersistence(data.user);
     onAuthSuccess(data.user);
   }
@@ -205,6 +288,9 @@ export default function AuthSection({ onAuthSuccess }) {
         body: JSON.stringify(payload),
       });
       setToken(data.token, rememberMe);
+      if (mode === 'register') {
+        await publishRegistrationYield(data.user);
+      }
       applyRememberedPersistence(data.user);
       onAuthSuccess(data.user);
     } catch (err) {
@@ -806,6 +892,238 @@ export default function AuthSection({ onAuthSuccess }) {
                     ))}
                   </div>
                 </div>
+
+                {/* Optional Farmer Crop Yield Upload Right Inside Registration */}
+                {role === 'farmer' && (
+                  <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeYield}
+                        onChange={(e) => setIncludeYield(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded accent-emerald-700"
+                      />
+                      <span className="text-xs leading-snug">
+                        <span className="block font-extrabold text-emerald-950">
+                          🌾 Upload My Crop Yield to Sell Directly to Merchants / Buyers (Optional)
+                        </span>
+                        <span className="block text-[11px] text-emerald-800">
+                          Add Rice, Chilli, Tobacco, Groundnut or any Indian crop with sample photos, sample video, stock quantity &amp; price right now.
+                        </span>
+                      </span>
+                    </label>
+
+                    {includeYield && (
+                      <div className="space-y-3 pt-2 border-t border-emerald-200">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">Crop Category *</label>
+                            <select
+                              value={yieldForm.crop_category}
+                              onChange={(e) => {
+                                const meta = getCropCategoryMeta(e.target.value);
+                                setYieldForm((p) => ({
+                                  ...p,
+                                  crop_category: meta.id,
+                                  variety_type: meta.varieties[0] || '__custom__',
+                                  custom_variety: '',
+                                  unit: meta.defaultUnit || p.unit,
+                                }));
+                              }}
+                              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold"
+                            >
+                              {CROP_CATEGORIES.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.label} ({c.teLabel})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">Specific Variety Name *</label>
+                            <select
+                              value={yieldForm.variety_type}
+                              onChange={(e) => setYieldForm((p) => ({ ...p, variety_type: e.target.value }))}
+                              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold"
+                            >
+                              {getCropCategoryMeta(yieldForm.crop_category).varieties.map((v) => (
+                                <option key={v} value={v}>
+                                  {v}
+                                </option>
+                              ))}
+                              <option value="__custom__">+ Other / Custom Variety</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        {yieldForm.variety_type === '__custom__' && (
+                          <input
+                            required
+                            value={yieldForm.custom_variety}
+                            onChange={(e) => setYieldForm((p) => ({ ...p, custom_variety: e.target.value }))}
+                            placeholder="Enter custom crop variety name..."
+                            className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                          />
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">Stock Qty *</label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.1"
+                              required
+                              value={yieldForm.quantity}
+                              onChange={(e) => setYieldForm((p) => ({ ...p, quantity: e.target.value }))}
+                              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">Unit *</label>
+                            <select
+                              value={yieldForm.unit}
+                              onChange={(e) => setYieldForm((p) => ({ ...p, unit: e.target.value }))}
+                              className="w-full rounded-xl border border-stone-300 bg-white px-2 py-2 text-xs font-semibold"
+                            >
+                              {YIELD_UNITS.map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">Rate (₹/{yieldForm.unit}) *</label>
+                            <input
+                              type="number"
+                              min="0"
+                              required
+                              value={yieldForm.price_per_unit}
+                              onChange={(e) => setYieldForm((p) => ({ ...p, price_per_unit: e.target.value }))}
+                              placeholder="e.g. 2450"
+                              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            value={yieldForm.quality_grade}
+                            onChange={(e) => setYieldForm((p) => ({ ...p, quality_grade: e.target.value }))}
+                            placeholder="Quality grade / moisture (e.g., Grade A)"
+                            className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                          />
+                          <input
+                            type="date"
+                            value={yieldForm.harvest_date}
+                            onChange={(e) => setYieldForm((p) => ({ ...p, harvest_date: e.target.value }))}
+                            className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                          />
+                        </div>
+
+                        {/* Sample Photos Picker */}
+                        <div className="rounded-xl border border-emerald-200 bg-white p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-stone-700 flex items-center gap-1">
+                              <ImageIcon className="h-3.5 w-3.5 text-emerald-700" />
+                              Yield Sample Photos ({yieldPhotoItems.length})
+                            </span>
+                            <label className="cursor-pointer rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 inline-flex items-center gap-1">
+                              <Upload className="h-3 w-3" /> Add Photo
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                  const files = Array.from(e.target.files || []);
+                                  e.target.value = '';
+                                  if (files.length === 0) return;
+                                  setYieldPhotoItems((prev) => [
+                                    ...prev,
+                                    ...files.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })),
+                                  ]);
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {yieldPhotoItems.length > 0 && (
+                            <div className="flex gap-2 overflow-x-auto">
+                              {yieldPhotoItems.map((it, idx) => (
+                                <div key={idx} className="relative shrink-0">
+                                  <img src={it.previewUrl} alt="Yield sample" className="h-14 w-16 rounded-lg object-cover border border-stone-200" />
+                                  <button
+                                    type="button"
+                                    onClick={() => setYieldPhotoItems((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="absolute -top-1 -right-1 rounded-full bg-red-600 p-0.5 text-white"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Sample Video Picker */}
+                        <div className="rounded-xl border border-emerald-200 bg-white p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-stone-700 flex items-center gap-1">
+                              <Video className="h-3.5 w-3.5 text-emerald-700" />
+                              Yield Sample Video (Up to 3 MB or Link)
+                            </span>
+                            <label className="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 inline-flex items-center gap-1">
+                              <Upload className="h-3 w-3" /> {yieldVideoItem ? 'Change Video' : 'Add Video'}
+                              <input
+                                type="file"
+                                accept="video/mp4,video/webm,video/quicktime"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (!file) return;
+                                  if (file.size > 3 * 1024 * 1024) {
+                                    setError('Sample video must be under 3 MB (or paste a video link below).');
+                                    return;
+                                  }
+                                  setError('');
+                                  setYieldVideoItem({ file, previewUrl: URL.createObjectURL(file) });
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {yieldVideoItem && (
+                            <div className="relative">
+                              <video src={yieldVideoItem.previewUrl} controls className="w-full max-h-32 rounded-lg bg-black" />
+                              <button
+                                type="button"
+                                onClick={() => setYieldVideoItem(null)}
+                                className="mt-1 text-[10px] font-bold text-red-600 hover:underline"
+                              >
+                                Remove sample video
+                              </button>
+                            </div>
+                          )}
+                          <input
+                            value={yieldForm.video_url}
+                            onChange={(e) => setYieldForm((p) => ({ ...p, video_url: e.target.value }))}
+                            placeholder="Or paste video link (MP4 / Google Drive / YouTube)..."
+                            className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+
+                        <textarea
+                          rows="2"
+                          value={yieldForm.description}
+                          onChange={(e) => setYieldForm((p) => ({ ...p, description: e.target.value }))}
+                          placeholder="Harvest notes, packing size, loading details..."
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
 

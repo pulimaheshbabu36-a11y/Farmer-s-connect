@@ -45,7 +45,14 @@ const ORDER_STATUS_META = {
 export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpenAiGuide }) {
   const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState(''); // '' | 'fertilizers' | 'pesticides' | 'insecticides'
-  const [viewMode, setViewMode] = useState('shops'); // 'shops' | 'products' | 'orders'
+  const [viewMode, setViewMode] = useState(() => {
+    const initial = sessionStorage.getItem('fc_open_farmer_tab');
+    if (initial) {
+      sessionStorage.removeItem('fc_open_farmer_tab');
+      return initial;
+    }
+    return 'shops';
+  }); // 'shops' | 'products' | 'orders' | 'sell_yield' | 'equipment' | 'orders'
   const [search, setSearch] = useState('');
   const [deliveryOnly, setDeliveryOnly] = useState(false);
 
