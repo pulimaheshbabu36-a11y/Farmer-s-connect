@@ -16,17 +16,39 @@ import {
   Upload,
   Image as ImageIcon,
   BellRing,
+  Sprout,
+  Tractor,
+  Edit3,
+  Plus,
+  Video,
+  X,
+  ExternalLink,
+  ShoppingBag,
 } from 'lucide-react';
 import { compressImageFile } from '../api';
 import NotificationCenter from './NotificationCenter';
+import { AdminYieldsSection, AdminEquipmentSection } from './AdminMarketplacePanel';
 
-export default function AdminDashboard({ adminToken, adminUser, onLogout, onSiteSettingsChanged }) {
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read selected file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function AdminDashboard({ adminToken, adminUser, onLogout, onSiteSettingsChanged, onAccessPortal }) {
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState(null);
   const [shops, setShops] = useState([]);
   const [products, setProducts] = useState([]);
   const [users, setUsers] = useState([]);
   const [inquiries, setInquiries] = useState([]);
+  const [yields, setYields] = useState([]);
+  const [yieldOffers, setYieldOffers] = useState([]);
+  const [equipment, setEquipment] = useState([]);
+  const [equipmentInquiries, setEquipmentInquiries] = useState([]);
   const [feedbackList, setFeedbackList] = useState([]);
   const [replyDrafts, setReplyDrafts] = useState({});
   const [catalog, setCatalog] = useState([]);
@@ -34,6 +56,12 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   const [broadcastForm, setBroadcastForm] = useState({ recipientRole: 'all', title: '', message: '' });
   const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [productCatFilter, setProductCatFilter] = useState('all');
+  const [editingShop, setEditingShop] = useState(null);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editingUser, setEditingUser] = useState(null);
 
   const [catForm, setCatForm] = useState({
     barcode: '',
@@ -48,26 +76,41 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   });
   const [uploadingImageKey, setUploadingImageKey] = useState('');
 
-  const adminApi = useCallback(async (path, opts = {}) => {
-    const res = await fetch(`/api/private-control${path}`, {
-      ...opts,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken}`,
-        ...(opts.headers || {}),
-      },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (res.status === 401) onLogout();
-      throw new Error(data.error || 'Admin request failed');
-    }
-    return data;
-  }, [adminToken, onLogout]);
+  const adminApi = useCallback(
+    async (path, opts = {}) => {
+      const res = await fetch(`/api/private-control${path}`, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) onLogout();
+        throw new Error(data.error || 'Admin request failed');
+      }
+      return data;
+    },
+    [adminToken, onLogout]
+  );
 
   const fetchAdminNotifications = useCallback(() => adminApi('/notifications'), [adminApi]);
   const markAdminNotifRead = useCallback((id) => adminApi(`/notifications/${id}/read`, { method: 'POST' }), [adminApi]);
   const markAllAdminNotifsRead = useCallback(() => adminApi('/notifications/read-all', { method: 'POST' }), [adminApi]);
+
+  async function openPortalAs(role, userId = null) {
+    try {
+      const res = await adminApi('/portal-session', {
+        method: 'POST',
+        body: JSON.stringify({ role, userId }),
+      });
+      onAccessPortal?.(res.token, res.user);
+    } catch (err) {
+      flash(err.message);
+    }
+  }
 
   async function sendBroadcastNotification(e) {
     e.preventDefault();
@@ -83,7 +126,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   async function refreshAll() {
     setLoading(true);
     try {
-      const [ov, sh, pr, us, inq, fb, cat] = await Promise.all([
+      const [ov, sh, pr, us, inq, fb, cat, yd, eq] = await Promise.all([
         adminApi('/overview'),
         adminApi('/shops'),
         adminApi('/products'),
@@ -91,6 +134,8 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
         adminApi('/inquiries'),
         adminApi('/feedback'),
         adminApi('/catalog'),
+        adminApi('/yields').catch(() => ({ yields: [], offers: [] })),
+        adminApi('/equipment').catch(() => ({ items: [], inquiries: [] })),
       ]);
       setOverview(ov);
       setAnnouncement(ov.settings?.announcement || '');
@@ -100,6 +145,10 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       setInquiries(inq.inquiries || []);
       setFeedbackList(fb.items || []);
       setCatalog(cat.items || []);
+      setYields(yd.yields || []);
+      setYieldOffers(yd.offers || []);
+      setEquipment(eq.items || []);
+      setEquipmentInquiries(eq.inquiries || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -113,7 +162,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
 
   function flash(text) {
     setMsg(text);
-    setTimeout(() => setMsg(''), 3000);
+    setTimeout(() => setMsg(''), 3500);
   }
 
   async function toggleMaintenance() {
@@ -137,6 +186,18 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     refreshAll();
   }
 
+  async function saveShopModal(e) {
+    e.preventDefault();
+    if (!editingShop) return;
+    await adminApi(`/shops/${editingShop.id}`, {
+      method: 'PUT',
+      body: JSON.stringify(editingShop),
+    });
+    flash(`Saved shop "${editingShop.shop_name}".`);
+    setEditingShop(null);
+    refreshAll();
+  }
+
   async function deleteShop(id) {
     if (!window.confirm('Delete this shop and all its products?')) return;
     await adminApi(`/shops/${id}`, { method: 'DELETE' });
@@ -145,6 +206,34 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
 
   async function updateProduct(id, body) {
     await adminApi(`/products/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+    refreshAll();
+  }
+
+  async function saveProductModal(e) {
+    e.preventDefault();
+    if (!editingProduct) return;
+    if (editingProduct.id) {
+      await adminApi(`/products/${editingProduct.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...editingProduct,
+          price: Number(editingProduct.price),
+          quantity: Number(editingProduct.quantity),
+        }),
+      });
+      flash(`Updated product "${editingProduct.name}".`);
+    } else {
+      await adminApi('/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...editingProduct,
+          price: Number(editingProduct.price),
+          quantity: Number(editingProduct.quantity),
+        }),
+      });
+      flash(`Added product "${editingProduct.name}".`);
+    }
+    setEditingProduct(null);
     refreshAll();
   }
 
@@ -159,6 +248,39 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       method: 'PUT',
       body: JSON.stringify({ status: current === 'active' ? 'suspended' : 'active' }),
     });
+    refreshAll();
+  }
+
+  async function saveUserModal(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    await adminApi(`/users/${editingUser.id}`, {
+      method: 'PUT',
+      body: JSON.stringify(editingUser),
+    });
+    flash(`Updated user "${editingUser.name}".`);
+    setEditingUser(null);
+    refreshAll();
+  }
+
+  async function deleteUser(id) {
+    if (!window.confirm('Permanently delete this user and all their shops/listings?')) return;
+    await adminApi(`/users/${id}`, { method: 'DELETE' });
+    flash('User deleted.');
+    refreshAll();
+  }
+
+  async function updateInquiryStatus(id, status) {
+    await adminApi(`/inquiries/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    });
+    flash(`Updated inquiry #${id} status to ${status}.`);
+    refreshAll();
+  }
+
+  async function deleteInquiry(id) {
+    await adminApi(`/inquiries/${id}`, { method: 'DELETE' });
     refreshAll();
   }
 
@@ -182,6 +304,18 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
 
   async function uploadAdminImage(file) {
     const dataUrl = await compressImageFile(file);
+    const res = await adminApi('/upload', {
+      method: 'POST',
+      body: JSON.stringify({ filename: file.name, dataUrl }),
+    });
+    return res.url;
+  }
+
+  async function uploadAdminVideo(file) {
+    if (file.size > 3 * 1024 * 1024) {
+      throw new Error('Video must be 3 MB or smaller, or paste a video link.');
+    }
+    const dataUrl = await readFileAsDataUrl(file);
     const res = await adminApi('/upload', {
       method: 'POST',
       body: JSON.stringify({ filename: file.name, dataUrl }),
@@ -272,54 +406,89 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   }
 
   const stats = overview?.stats || {};
+  const filteredProducts = products.filter((p) => productCatFilter === 'all' || p.category === productCatFilter);
+  const filteredUsers = users.filter((u) => userRoleFilter === 'all' || u.role === userRoleFilter);
 
   return (
     <div className="space-y-6">
       {/* Control Header */}
-      <div className="rounded-3xl bg-stone-900 text-white p-6 shadow-lg border border-emerald-700/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-extrabold">Farmer&apos;s Connect — Owner Control Center</h2>
-              <span className="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                Private Admin Session
-              </span>
+      <div className="rounded-3xl bg-stone-900 text-white p-6 shadow-lg border border-emerald-700/60 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400">
+              <ShieldCheck className="h-6 w-6" />
             </div>
-            <p className="text-xs text-stone-400 mt-0.5">
-              Signed in as {adminUser?.username} • Hidden from farmers and shop owners
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-extrabold">Farmer&apos;s Connect — Owner Control Center</h2>
+                <span className="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                  Full Platform Control
+                </span>
+              </div>
+              <p className="text-xs text-stone-400 mt-0.5">
+                Signed in as {adminUser?.username} • See, monitor, edit &amp; directly access every feature
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <NotificationCenter
+              fetchNotifications={fetchAdminNotifications}
+              onMarkRead={markAdminNotifRead}
+              onMarkAllRead={markAllAdminNotifsRead}
+              onNavigate={(n) => {
+                if (n.link_tab) setTab(n.link_tab);
+                refreshAll();
+              }}
+              buttonClassName="relative inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-stone-800 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-stone-700"
+            />
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-3.5 py-2 text-xs font-bold hover:bg-stone-700"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600/90 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-600"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Lock &amp; Exit Admin
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <NotificationCenter
-            fetchNotifications={fetchAdminNotifications}
-            onMarkRead={markAdminNotifRead}
-            onMarkAllRead={markAllAdminNotifsRead}
-            onNavigate={(n) => {
-              if (n.link_tab) setTab(n.link_tab);
-              refreshAll();
-            }}
-            buttonClassName="relative inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-stone-800 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-stone-700"
-          />
+        {/* Direct Portal Access Buttons */}
+        <div className="pt-3 border-t border-stone-800 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 mr-1">
+            Access All Feature Portals:
+          </span>
           <button
             type="button"
-            onClick={refreshAll}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-3.5 py-2 text-xs font-bold hover:bg-stone-700"
+            onClick={() => openPortalAs('farmer')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-600"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+            <Sprout className="h-3.5 w-3.5 text-amber-300" />
+            Open Farmer Categories &amp; Pages
           </button>
           <button
             type="button"
-            onClick={onLogout}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600/90 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-600"
+            onClick={() => openPortalAs('shop_owner')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-stone-800 border border-stone-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-700"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Lock &amp; Exit Admin
+            <Store className="h-3.5 w-3.5 text-emerald-400" />
+            Open Shop Owner Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => openPortalAs('merchant')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-stone-950 hover:bg-amber-300"
+          >
+            <ShoppingBag className="h-3.5 w-3.5" />
+            Open Buyer / Merchant Portal
           </button>
         </div>
       </div>
@@ -334,11 +503,13 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          ['overview', 'Overview & Site Control', Activity],
+          ['overview', 'Overview & Control', Activity],
           ['shops', `Shops (${shops.length})`, Store],
           ['products', `Products (${products.length})`, Package],
+          ['yields', `Crop Yields (${yields.length})`, Sprout],
+          ['equipment', `Equipment & Livestock (${equipment.length})`, Tractor],
           ['users', `Users (${users.length})`, Users],
-          ['inquiries', `Inquiries (${inquiries.length})`, MessageSquare],
+          ['inquiries', `Shop Orders (${inquiries.length})`, MessageSquare],
           ['feedback', `Queries & Feedback (${feedbackList.filter((f) => f.status === 'open').length})`, MessageCircleQuestion],
           ['catalog', `Barcode Catalog (${catalog.length})`, Barcode],
         ].map(([id, label, Icon]) => (
@@ -346,7 +517,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               tab === id
                 ? 'bg-emerald-800 text-white shadow-xs'
                 : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
@@ -365,8 +536,12 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
             {[
               ['Registered Farmers', stats.farmers],
               ['Shop Owners / Active Shops', `${stats.shopOwners} / ${stats.shopsActive}`],
+              ['Buyers / Merchants', stats.merchants],
               ['Published / Total Products', `${stats.productsPublished} / ${stats.productsTotal}`],
-              ['Farmer Calls & Inquiries', stats.inquiriesTotal],
+              ['Active / Total Crop Yields', `${stats.yieldsActive} / ${stats.yieldsTotal}`],
+              ['Yield Offers Logged', stats.yieldOffersTotal],
+              ['Equipment & Livestock Items', `${stats.equipmentTotal} (${stats.equipmentInquiriesTotal} reqs)`],
+              ['Farmer Shop Inquiries / Open Queries', `${stats.inquiriesTotal} / ${stats.feedbackOpen}`],
             ].map(([label, val]) => (
               <div key={label} className="rounded-2xl bg-white border border-stone-200 p-5 shadow-xs">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{label}</div>
@@ -552,6 +727,20 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                   <td className="py-3 space-x-1.5 whitespace-nowrap">
                     <button
                       type="button"
+                      onClick={() => setEditingShop({ ...s, delivery_available: Boolean(s.delivery_available) })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1 font-bold hover:bg-stone-100"
+                    >
+                      <Edit3 className="h-3 w-3" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPortalAs('shop_owner', s.owner_id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <ExternalLink className="h-3 w-3" /> Access Shop
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => updateShop(s.id, { verified: !s.verified })}
                       className="rounded-lg border border-stone-300 px-2.5 py-1 font-bold hover:bg-stone-100"
                     >
@@ -581,11 +770,57 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
 
       {/* TAB: PRODUCTS */}
       {tab === 'products' && (
-        <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs overflow-x-auto">
+        <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs overflow-x-auto space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {['all', 'fertilizers', 'pesticides', 'insecticides'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setProductCatFilter(c)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize border ${
+                    productCatFilter === c ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-50 text-stone-700 border-stone-200'
+                  }`}
+                >
+                  {c === 'all' ? `All Categories (${products.length})` : c}
+                </button>
+              ))}
+            </div>
+            {shops.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setEditingProduct({
+                    id: null,
+                    shop_id: shops[0].id,
+                    barcode: '',
+                    name: '',
+                    brand: '',
+                    category: 'fertilizers',
+                    net_weight: '',
+                    price: '',
+                    quantity: 10,
+                    dosage: '',
+                    description: '',
+                    image_url: '',
+                    photos: [],
+                    video_url: '',
+                    is_published: true,
+                    is_available: true,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800"
+              >
+                <Plus className="h-4 w-4" />
+                Add Product to Shop
+              </button>
+            )}
+          </div>
+
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-stone-200 text-stone-500 uppercase">
-                <th className="py-2 pr-3">Product</th>
+                <th className="py-2 pr-3">Product &amp; Media</th>
                 <th className="py-2 pr-3">Category</th>
                 <th className="py-2 pr-3">Shop</th>
                 <th className="py-2 pr-3">Weight / Price</th>
@@ -594,7 +829,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => (
+              {filteredProducts.map((p) => (
                 <tr key={p.id} className="border-b border-stone-100">
                   <td className="py-3 pr-3">
                     <div className="flex items-center gap-2.5">
@@ -611,8 +846,14 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                       )}
                       <div>
                         <div className="font-bold text-stone-900">{p.name}</div>
-                        <div className="text-stone-500">
-                          {p.brand} {p.barcode ? `• #${p.barcode}` : ''}
+                        <div className="text-stone-500 flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {p.brand} {p.barcode ? `• #${p.barcode}` : ''}
+                          </span>
+                          {p.product_photos?.length > 1 && (
+                            <span className="text-emerald-700 font-semibold">({p.product_photos.length} photos)</span>
+                          )}
+                          {p.video_url && <span className="text-sky-700 font-semibold">• Video</span>}
                         </div>
                       </div>
                     </div>
@@ -635,13 +876,28 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                     </span>
                   </td>
                   <td className="py-3 space-x-1.5 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...p,
+                          photos: p.product_photos?.length ? p.product_photos : p.image_url ? [p.image_url] : [],
+                          video_url: p.video_url || '',
+                          is_published: Boolean(p.is_published),
+                          is_available: Boolean(p.is_available),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1 font-bold hover:bg-stone-100"
+                    >
+                      <Edit3 className="h-3 w-3" /> Edit
+                    </button>
                     <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 hover:bg-emerald-100">
                       <Upload className="h-3 w-3" />
                       <span>
                         {uploadingImageKey === `prod-${p.id}`
                           ? 'Uploading...'
                           : p.image_url
-                            ? 'Change Image'
+                            ? 'Image'
                             : 'Add Image'}
                       </span>
                       <input
@@ -651,15 +907,6 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                         onChange={(e) => handleProductImageUpload(p, e)}
                       />
                     </label>
-                    {p.image_url && (
-                      <button
-                        type="button"
-                        onClick={() => updateProduct(p.id, { image_url: '' })}
-                        className="rounded-lg border border-stone-300 px-2 py-1 font-bold text-stone-600 hover:bg-stone-100"
-                      >
-                        Remove Img
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => updateProduct(p.id, { is_published: !p.is_published })}
@@ -689,9 +936,53 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
         </div>
       )}
 
+      {/* TAB: CROP YIELDS & OFFERS */}
+      {tab === 'yields' && (
+        <AdminYieldsSection
+          yields={yields}
+          yieldOffers={yieldOffers}
+          adminApi={adminApi}
+          uploadAdminImage={uploadAdminImage}
+          refreshAll={refreshAll}
+          flash={flash}
+        />
+      )}
+
+      {/* TAB: FARMING EQUIPMENT & LIVESTOCK */}
+      {tab === 'equipment' && (
+        <AdminEquipmentSection
+          equipment={equipment}
+          equipmentInquiries={equipmentInquiries}
+          adminApi={adminApi}
+          uploadAdminImage={uploadAdminImage}
+          refreshAll={refreshAll}
+          flash={flash}
+        />
+      )}
+
       {/* TAB: USERS */}
       {tab === 'users' && (
-        <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs overflow-x-auto">
+        <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-xs overflow-x-auto space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              ['all', `All Users (${users.length})`],
+              ['farmer', `Farmers (${users.filter((u) => u.role === 'farmer').length})`],
+              ['shop_owner', `Shop Owners (${users.filter((u) => u.role === 'shop_owner').length})`],
+              ['merchant', `Buyers / Merchants (${users.filter((u) => u.role === 'merchant').length})`],
+            ].map(([r, label]) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setUserRoleFilter(r)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold border ${
+                  userRoleFilter === r ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-50 text-stone-700 border-stone-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-stone-200 text-stone-500 uppercase">
@@ -700,11 +991,11 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 <th className="py-2 pr-3">Phone &amp; Email</th>
                 <th className="py-2 pr-3">Location / Shop</th>
                 <th className="py-2 pr-3">Status</th>
-                <th className="py-2">Control</th>
+                <th className="py-2">Controls</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {filteredUsers.map((u) => (
                 <tr key={u.id} className="border-b border-stone-100">
                   <td className="py-3 pr-3 font-bold text-stone-900">{u.name}</td>
                   <td className="py-3 pr-3 capitalize">{u.role.replace('_', ' ')}</td>
@@ -723,13 +1014,34 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                       {u.status}
                     </span>
                   </td>
-                  <td className="py-3">
+                  <td className="py-3 space-x-1.5 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => openPortalAs(u.role, u.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <ExternalLink className="h-3 w-3" /> Open Portal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({ ...u })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1 font-bold hover:bg-stone-100"
+                    >
+                      <Edit3 className="h-3 w-3" /> Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => toggleUserStatus(u.id, u.status)}
-                      className="rounded-lg border border-stone-300 px-2.5 py-1 font-bold hover:bg-stone-100"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100"
                     >
                       {u.status === 'active' ? 'Suspend' : 'Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteUser(u.id)}
+                      className="rounded-lg border border-red-200 bg-red-50 px-2 py-1 font-bold text-red-700 hover:bg-red-100"
+                    >
+                      Delete
                     </button>
                   </td>
                 </tr>
@@ -750,21 +1062,44 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 <tr className="border-b border-stone-200 text-stone-500 uppercase">
                   <th className="py-2 pr-3">Time</th>
                   <th className="py-2 pr-3">Farmer</th>
-                  <th className="py-2 pr-3">Shop</th>
-                  <th className="py-2 pr-3">Product</th>
-                  <th className="py-2">Message</th>
+                  <th className="py-2 pr-3">Shop &amp; Product</th>
+                  <th className="py-2 pr-3">Message</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2">Control</th>
                 </tr>
               </thead>
               <tbody>
                 {inquiries.map((i) => (
                   <tr key={i.id} className="border-b border-stone-100">
-                    <td className="py-2.5 pr-3 text-stone-500">{new Date(i.created_at).toLocaleString()}</td>
+                    <td className="py-2.5 pr-3 text-stone-500 whitespace-nowrap">{new Date(i.created_at).toLocaleString()}</td>
                     <td className="py-2.5 pr-3">
                       {i.farmer_name} ({i.farmer_phone})
                     </td>
-                    <td className="py-2.5 pr-3">{i.shop_name}</td>
-                    <td className="py-2.5 pr-3">{i.product_name || 'General'}</td>
-                    <td className="py-2.5">{i.message}</td>
+                    <td className="py-2.5 pr-3">
+                      <div className="font-bold">{i.shop_name}</div>
+                      <div className="text-stone-500">{i.product_name || 'General'} (Qty: {i.requested_quantity || 1})</div>
+                    </td>
+                    <td className="py-2.5 pr-3">{i.message}</td>
+                    <td className="py-2.5 pr-3">
+                      <select
+                        value={i.status || 'new'}
+                        onChange={(e) => updateInquiryStatus(i.id, e.target.value)}
+                        className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-bold"
+                      >
+                        {['new', 'accepted', 'ready', 'delivered', 'unavailable', 'responded'].map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => deleteInquiry(i.id)}
+                        className="rounded-lg border border-red-200 bg-red-50 px-2 py-1 font-bold text-red-700"
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1036,6 +1371,186 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* EDIT SHOP MODAL */}
+      {editingShop && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <form onSubmit={saveShopModal} className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h4 className="font-extrabold text-stone-900">Edit Shop Details</h4>
+              <button type="button" onClick={() => setEditingShop(null)}><X className="h-5 w-5" /></button>
+            </div>
+            <input required value={editingShop.shop_name} onChange={(e) => setEditingShop({ ...editingShop, shop_name: e.target.value })} placeholder="Shop Name *" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold" />
+            <div className="grid grid-cols-2 gap-2">
+              <input required value={editingShop.contact_number} onChange={(e) => setEditingShop({ ...editingShop, contact_number: e.target.value })} placeholder="Contact Phone *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <input value={editingShop.whatsapp_number || ''} onChange={(e) => setEditingShop({ ...editingShop, whatsapp_number: e.target.value })} placeholder="WhatsApp Phone" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <input required value={editingShop.city} onChange={(e) => setEditingShop({ ...editingShop, city: e.target.value })} placeholder="City *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <input value={editingShop.district || ''} onChange={(e) => setEditingShop({ ...editingShop, district: e.target.value })} placeholder="District" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            </div>
+            <input required value={editingShop.address} onChange={(e) => setEditingShop({ ...editingShop, address: e.target.value })} placeholder="Full Address *" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <input value={editingShop.delivery_notes || ''} onChange={(e) => setEditingShop({ ...editingShop, delivery_notes: e.target.value })} placeholder="Delivery notes" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <label className="flex items-center gap-2 text-xs font-bold">
+              <input type="checkbox" checked={editingShop.delivery_available} onChange={(e) => setEditingShop({ ...editingShop, delivery_available: e.target.checked })} />
+              Delivery Available
+            </label>
+            <button type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800">
+              Save Shop Changes
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* ADD / EDIT PRODUCT MODAL */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <form onSubmit={saveProductModal} className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h4 className="font-extrabold text-stone-900">{editingProduct.id ? `Edit Product #${editingProduct.id}` : 'Add Product to Shop'}</h4>
+              <button type="button" onClick={() => setEditingProduct(null)}><X className="h-5 w-5" /></button>
+            </div>
+            {!editingProduct.id && (
+              <select
+                value={editingProduct.shop_id}
+                onChange={(e) => setEditingProduct({ ...editingProduct, shop_id: Number(e.target.value) })}
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold"
+              >
+                {shops.map((s) => <option key={s.id} value={s.id}>{s.shop_name} ({s.city})</option>)}
+              </select>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <input required value={editingProduct.name} onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })} placeholder="Product Name *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <input required value={editingProduct.brand} onChange={(e) => setEditingProduct({ ...editingProduct, brand: e.target.value })} placeholder="Brand *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <select value={editingProduct.category} onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })} className="rounded-xl border border-stone-300 px-3 py-2 text-xs">
+                <option value="fertilizers">Fertilizers</option>
+                <option value="pesticides">Pesticides</option>
+                <option value="insecticides">Insecticides</option>
+              </select>
+              <input required value={editingProduct.net_weight} onChange={(e) => setEditingProduct({ ...editingProduct, net_weight: e.target.value })} placeholder="Net Weight *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+              <input required type="number" step="0.01" value={editingProduct.price} onChange={(e) => setEditingProduct({ ...editingProduct, price: e.target.value })} placeholder="Price (₹) *" className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold" />
+              <input type="number" min="0" value={editingProduct.quantity} onChange={(e) => setEditingProduct({ ...editingProduct, quantity: e.target.value })} placeholder="Stock Qty" className="rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            </div>
+            <input value={editingProduct.dosage || ''} onChange={(e) => setEditingProduct({ ...editingProduct, dosage: e.target.value })} placeholder="Recommended dosage" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <textarea rows="2" value={editingProduct.description || ''} onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })} placeholder="Description" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <label className="cursor-pointer rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white inline-flex items-center gap-1">
+                  <Upload className="h-3 w-3" /> {uploadingImageKey === 'modal-prod' ? 'Uploading...' : 'Add Photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setUploadingImageKey('modal-prod');
+                      try {
+                        const url = await uploadAdminImage(f);
+                        setEditingProduct((p) => ({
+                          ...p,
+                          photos: [...(p.photos || []), url].slice(0, 6),
+                          image_url: p.image_url || url,
+                        }));
+                      } finally {
+                        setUploadingImageKey('');
+                      }
+                    }}
+                  />
+                </label>
+                <label className="cursor-pointer rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 inline-flex items-center gap-1">
+                  <Video className="h-3 w-3" /> Upload Video (&lt;=3 MB)
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setUploadingImageKey('modal-prod');
+                      try {
+                        const url = await uploadAdminVideo(f);
+                        setEditingProduct((p) => ({ ...p, video_url: url }));
+                      } catch (err) {
+                        flash(err.message);
+                      } finally {
+                        setUploadingImageKey('');
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {editingProduct.photos?.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {editingProduct.photos.map((u, idx) => (
+                    <div key={idx} className="relative inline-block">
+                      <img src={u} alt="" className="h-14 w-14 rounded-lg object-cover border" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingProduct((p) => {
+                            const next = p.photos.filter((_, i) => i !== idx);
+                            return { ...p, photos: next, image_url: next[0] || '' };
+                          })
+                        }
+                        className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-red-600 text-white text-[9px]"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <input value={editingProduct.video_url || ''} onChange={(e) => setEditingProduct({ ...editingProduct, video_url: e.target.value })} placeholder="Video URL (YouTube / Drive / MP4)" className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+
+            <div className="flex gap-4 text-xs font-bold">
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" checked={editingProduct.is_published} onChange={(e) => setEditingProduct({ ...editingProduct, is_published: e.target.checked })} />
+                Published
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" checked={editingProduct.is_available} onChange={(e) => setEditingProduct({ ...editingProduct, is_available: e.target.checked })} />
+                Available
+              </label>
+            </div>
+            <button type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800">
+              {editingProduct.id ? 'Save Product Changes' : 'Add Product'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* EDIT USER MODAL */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <form onSubmit={saveUserModal} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-extrabold text-stone-900">Edit User Account</h4>
+              <button type="button" onClick={() => setEditingUser(null)}><X className="h-5 w-5" /></button>
+            </div>
+            <input required value={editingUser.name} onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })} placeholder="Name *" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold" />
+            <input required value={editingUser.phone} onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })} placeholder="Phone *" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <input value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} placeholder="Email" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <input value={editingUser.location_name || ''} onChange={(e) => setEditingUser({ ...editingUser, location_name: e.target.value })} placeholder="Location" className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold">
+                <option value="farmer">Farmer</option>
+                <option value="shop_owner">Shop Owner</option>
+                <option value="merchant">Buyer / Merchant</option>
+              </select>
+              <select value={editingUser.status} onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value })} className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold">
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <button type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800">
+              Save User Changes
+            </button>
+          </form>
         </div>
       )}
     </div>

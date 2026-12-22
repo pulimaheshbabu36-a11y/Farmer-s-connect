@@ -34,6 +34,7 @@ function AppContent() {
     const token = sessionStorage.getItem('fc_owner_admin_token') || '';
     return token ? { token, user: null } : null;
   });
+  const [adminPortalPreview, setAdminPortalPreview] = useState(null); // { user, savedToken }
 
   function loadSiteStatus() {
     apiFetch('/api/site-status')
@@ -165,10 +166,46 @@ function AppContent() {
   }
 
   function handleAdminLogout() {
+    if (adminPortalPreview) {
+      setToken(adminPortalPreview.savedToken || '');
+      setAdminPortalPreview(null);
+    }
     sessionStorage.removeItem('fc_owner_admin_token');
     setAdminSession(null);
     if (window.location.hash === '#owner-access') {
       history.replaceState(null, '', window.location.pathname);
+    }
+  }
+
+  function handleEnterAdminPortalPreview(portalToken, portalUser) {
+    const savedToken = adminPortalPreview ? adminPortalPreview.savedToken : getToken();
+    setToken(portalToken);
+    setAdminPortalPreview({ user: portalUser, savedToken });
+  }
+
+  function handleExitAdminPortalPreview() {
+    if (!adminPortalPreview) return;
+    setToken(adminPortalPreview.savedToken || '');
+    setAdminPortalPreview(null);
+  }
+
+  async function switchAdminPortalRole(role) {
+    if (!adminSession?.token) return;
+    try {
+      const res = await fetch('/api/private-control/portal-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminSession.token}`,
+        },
+        body: JSON.stringify({ role }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token && data.user) {
+        handleEnterAdminPortalPreview(data.token, data.user);
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -312,12 +349,67 @@ function AppContent() {
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-8">
-        {adminSession ? (
+        {adminSession && adminPortalPreview ? (
+          <div className="space-y-5">
+            <div className="rounded-2xl bg-stone-900 text-white px-4 py-3 shadow-md border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-bold flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-stone-950 uppercase">
+                  Admin Feature Access
+                </span>
+                <span>
+                  Viewing as <strong>{adminPortalPreview.user.name}</strong> ({adminPortalPreview.user.role.replace('_', ' ')})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  ['farmer', 'Farmer Pages'],
+                  ['shop_owner', 'Shop Owner'],
+                  ['merchant', 'Buyer / Merchant'],
+                ].map(([r, label]) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => switchAdminPortalRole(r)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                      adminPortalPreview.user.role === r
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-stone-800 text-stone-200 hover:bg-stone-700'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleExitAdminPortalPreview}
+                  className="rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-extrabold text-stone-950 hover:bg-amber-300"
+                >
+                  ← Back to Admin Control Center
+                </button>
+              </div>
+            </div>
+
+            {adminPortalPreview.user.role === 'shop_owner' ? (
+              <ShopOwnerDashboard key={`adm-${adminPortalPreview.user.id}`} user={adminPortalPreview.user} navSignal={dashboardSignal} />
+            ) : adminPortalPreview.user.role === 'merchant' ? (
+              <MerchantDashboard key={`adm-${adminPortalPreview.user.id}`} user={adminPortalPreview.user} navSignal={dashboardSignal} />
+            ) : (
+              <FarmerDashboard
+                key={`adm-${adminPortalPreview.user.id}`}
+                user={adminPortalPreview.user}
+                navSignal={dashboardSignal}
+                onOpenFeedback={() => {}}
+                onOpenAiGuide={() => setShowAiGuide(true)}
+              />
+            )}
+          </div>
+        ) : adminSession ? (
           <AdminDashboard
             adminToken={adminSession.token}
             adminUser={adminSession.user}
             onLogout={handleAdminLogout}
             onSiteSettingsChanged={loadSiteStatus}
+            onAccessPortal={handleEnterAdminPortalPreview}
           />
         ) : siteStatus.maintenance_mode ? (
           <div className="mx-auto max-w-lg rounded-3xl bg-white border border-amber-300 p-8 text-center shadow-md space-y-3">
