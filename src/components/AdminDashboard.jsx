@@ -444,9 +444,10 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                     onChange={(e) => setBroadcastForm({ ...broadcastForm, recipientRole: e.target.value })}
                     className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold"
                   >
-                    <option value="all">All Users (Farmers &amp; Shop Owners)</option>
+                    <option value="all">All Users (Farmers, Shops &amp; Merchants)</option>
                     <option value="farmer">Farmers Only</option>
                     <option value="shop_owner">Shop Owners Only</option>
+                    <option value="merchant">Buyers / Merchants Only</option>
                   </select>
                   <input
                     required

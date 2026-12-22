@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Sprout, Store, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Sprout, Store, ShoppingBag, MapPin, Lock, Phone, User, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
   apiFetch,
@@ -53,7 +53,7 @@ export default function AuthSection({ onAuthSuccess }) {
     const saved = getRememberedAccount();
     if (saved) {
       setRememberedAccount(saved);
-      if (saved.role === 'farmer' || saved.role === 'shop_owner') {
+      if (['farmer', 'shop_owner', 'merchant'].includes(saved.role)) {
         setRole(saved.role);
       }
       if (saved.authMethod === 'email' || saved.authMethod === 'phone') {
@@ -249,27 +249,34 @@ export default function AuthSection({ onAuthSuccess }) {
                 <p className="text-xs text-emerald-100/90">{t('forShopOwnersDesc')}</p>
               </div>
             </div>
+            <div className="flex gap-3 rounded-2xl bg-white/10 p-3">
+              <ShoppingBag className="h-5 w-5 text-amber-200 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold">{t('forMerchants')}</div>
+                <p className="text-xs text-emerald-100/90">{t('forMerchantsDesc')}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Right Auth Card */}
       <div className="lg:col-span-7 rounded-3xl bg-white p-6 sm:p-8 shadow-xl border border-stone-200">
-        {/* Role Switcher: ONLY Farmer and Shop Owner */}
-        <div className="grid grid-cols-2 gap-3 mb-6">
+        {/* Role Switcher: Farmer, Shop Owner, and Buyer / Merchant */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-6">
           <button
             type="button"
             onClick={() => {
               setRole('farmer');
               setError('');
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl border-2 p-3.5 text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
               role === 'farmer'
                 ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
                 : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
             }`}
           >
-            <Sprout className="h-5 w-5" />
+            <Sprout className="h-4 w-4 shrink-0" />
             {t('farmerSection')}
           </button>
           <button
@@ -278,14 +285,29 @@ export default function AuthSection({ onAuthSuccess }) {
               setRole('shop_owner');
               setError('');
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl border-2 p-3.5 text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
               role === 'shop_owner'
                 ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
                 : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
             }`}
           >
-            <Store className="h-5 w-5" />
+            <Store className="h-4 w-4 shrink-0" />
             {t('shopOwnerSection')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRole('merchant');
+              setError('');
+            }}
+            className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs sm:text-sm font-bold transition ${
+              role === 'merchant'
+                ? 'border-amber-500 bg-amber-50 text-amber-950'
+                : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+            }`}
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            {t('merchantSection')}
           </button>
         </div>
 
@@ -301,7 +323,11 @@ export default function AuthSection({ onAuthSuccess }) {
                 <>
                   {t('asWord')}{' '}
                   <span className="text-emerald-700">
-                    {role === 'farmer' ? t('farmerWord') : t('shopOwnerWord')}
+                    {role === 'farmer'
+                      ? t('farmerWord')
+                      : role === 'shop_owner'
+                        ? t('shopOwnerWord')
+                        : t('merchantWord')}
                   </span>
                 </>
               )}
@@ -315,7 +341,9 @@ export default function AuthSection({ onAuthSuccess }) {
                   ? t('loginSub')
                   : role === 'farmer'
                     ? t('registerFarmerSub')
-                    : t('registerShopSub')}
+                    : role === 'shop_owner'
+                      ? t('registerShopSub')
+                      : t('registerMerchantSub')}
             </p>
           </div>
           <div className="flex rounded-xl bg-stone-100 p-1 text-xs font-bold">
@@ -375,7 +403,7 @@ export default function AuthSection({ onAuthSuccess }) {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              {`Continue with Google (${role === 'farmer' ? 'Farmer' : 'Shop Owner'})`}
+              {`Continue with Google (${role === 'farmer' ? 'Farmer' : role === 'shop_owner' ? 'Shop Owner' : 'Buyer / Merchant'})`}
             </button>
           </div>
         )}
@@ -816,10 +844,14 @@ export default function AuthSection({ onAuthSuccess }) {
                 : mode === 'login'
                   ? role === 'farmer'
                     ? t('signInFarmerBtn')
-                    : t('signInShopBtn')
+                    : role === 'shop_owner'
+                      ? t('signInShopBtn')
+                      : t('signInMerchantBtn')
                   : role === 'farmer'
                     ? t('registerFarmerBtn')
-                    : t('registerShopBtn')}
+                    : role === 'shop_owner'
+                      ? t('registerShopBtn')
+                      : t('registerMerchantBtn')}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>

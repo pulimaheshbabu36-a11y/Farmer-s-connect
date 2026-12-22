@@ -9,6 +9,7 @@ import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
 import { saveImageFromDataUrl, serveStoredPhoto } from './image-store.js';
+import { mountMarketplaceRoutes } from './marketplace-routes.js';
 import {
   bumpAppUpdatedAt,
   createNotification,
@@ -176,13 +177,13 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Auth: Register (ONLY farmer or shop_owner)
+  // Auth: Register (farmer, shop_owner, or merchant/buyer)
   app.post(
     '/api/auth/register',
     wrap(async (req, res) => {
       const { role, name, phone, email, password, location_name, latitude, longitude, rememberMe } = req.body || {};
-      if (!['farmer', 'shop_owner'].includes(role)) {
-        return res.status(400).json({ error: 'Role must be farmer or shop_owner.' });
+      if (!['farmer', 'shop_owner', 'merchant'].includes(role)) {
+        return res.status(400).json({ error: 'Role must be farmer, shop_owner, or merchant.' });
       }
       const cleanPhoneInput = phone ? String(phone).replace(/\s+/g, '') : '';
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
@@ -231,7 +232,8 @@ export function createPublicApp({ isServerless = false } = {}) {
       const rememberDays = rememberMe === false ? 1 : 30;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
 
-      await logActivity(role, user.name, 'user_registered', `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} registered (${cleanEmail || finalPhone})`);
+      const roleDisplay = role === 'shop_owner' ? 'Shop Owner' : role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
+      await logActivity(role, user.name, 'user_registered', `${roleDisplay} registered (${cleanEmail || finalPhone})`);
       res.status(201).json({
         token,
         user,
@@ -258,8 +260,9 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(401).json({ error: 'Invalid credentials or password.' });
       }
       if (role && user.role !== role) {
+        const regLabel = user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
         return res.status(403).json({
-          error: `This account is registered as a ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'}. Please switch to the correct login tab.`,
+          error: `This account is registered as a ${regLabel}. Please switch to the correct login tab.`,
         });
       }
       if (user.status !== 'active') {
@@ -310,10 +313,9 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(404).json({ error: 'No account found with that mobile number or email.' });
       }
       if (role && user.role !== role) {
+        const regLabel = user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
         return res.status(403).json({
-          error: `This account is registered under the ${
-            user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'
-          } section.`,
+          error: `This account is registered under the ${regLabel} section.`,
         });
       }
       if (user.status !== 'active') {
@@ -363,16 +365,17 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       if (user) {
         if (role && user.role !== role) {
+          const regLabel = user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
           return res.status(403).json({
-            error: `This account is already registered as a ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'}. Please switch to the ${user.role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} tab.`,
+            error: `This account is already registered as a ${regLabel}. Please switch to the ${regLabel} tab.`,
           });
         }
         if (user.status !== 'active') {
           return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
         }
       } else {
-        if (!['farmer', 'shop_owner'].includes(role)) {
-          return res.status(400).json({ error: 'Please select Farmer or Shop Owner before continuing.' });
+        if (!['farmer', 'shop_owner', 'merchant'].includes(role)) {
+          return res.status(400).json({ error: 'Please select Farmer, Shop Owner, or Buyer / Merchant before continuing.' });
         }
         const now = new Date().toISOString();
         const cleanPhoneInput = phone ? String(phone).replace(/\s+/g, '') : '';
@@ -412,11 +415,12 @@ export function createPublicApp({ isServerless = false } = {}) {
           ]
         );
         user = await dbGet(`SELECT * FROM users WHERE id = ?`, [userId]);
+        const fbRoleLabel = role === 'shop_owner' ? 'Shop Owner' : role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
         await logActivity(
           role,
           user.name,
           'user_registered_firebase',
-          `${role === 'shop_owner' ? 'Shop Owner' : 'Farmer'} signed up via Firebase (${decoded.email || decoded.uid})`
+          `${fbRoleLabel} signed up via Firebase (${decoded.email || decoded.uid})`
         );
       }
 
@@ -1269,7 +1273,10 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Public AI Guide endpoint (instructs farmers & shop owners in English, Telugu, or Hindi)
+  // Crop Yield Marketplace (Farmer <-> Buyer/Merchant) & Equipment/Livestock (1st/2nd hand)
+  mountMarketplaceRoutes(app, { requireUser, haversineKm });
+
+  // Public AI Guide endpoint (instructs farmers, shop owners & merchants in Indian languages)
   app.post(
     '/api/ai-guide',
     wrap(async (req, res) => {

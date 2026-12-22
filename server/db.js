@@ -139,7 +139,7 @@ async function initializeSchemaAndSeed() {
   await rawExec(`
     CREATE TABLE IF NOT EXISTS users (
       id ${idCol},
-      role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner')),
+      role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner', 'merchant')),
       name TEXT NOT NULL,
       phone TEXT NOT NULL UNIQUE,
       email TEXT,
@@ -223,7 +223,7 @@ async function initializeSchemaAndSeed() {
 
     CREATE TABLE IF NOT EXISTS notifications (
       id ${idCol},
-      recipient_role TEXT NOT NULL CHECK(recipient_role IN ('farmer', 'shop_owner', 'admin', 'all')),
+      recipient_role TEXT NOT NULL CHECK(recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all')),
       recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
       event_type TEXT NOT NULL,
       title TEXT NOT NULL,
@@ -262,6 +262,86 @@ async function initializeSchemaAndSeed() {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS crop_yields (
+      id ${idCol},
+      farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      crop_category TEXT NOT NULL,
+      crop_name TEXT NOT NULL,
+      variety_type TEXT NOT NULL,
+      quantity DOUBLE PRECISION NOT NULL DEFAULT 1,
+      unit TEXT NOT NULL DEFAULT 'Quintals',
+      price_per_unit DOUBLE PRECISION NOT NULL DEFAULT 0,
+      quality_grade TEXT,
+      harvest_date TEXT,
+      description TEXT,
+      photos_json TEXT NOT NULL DEFAULT '[]',
+      video_url TEXT,
+      location_name TEXT,
+      latitude DOUBLE PRECISION,
+      longitude DOUBLE PRECISION,
+      contact_number TEXT NOT NULL,
+      delivery_available INTEGER NOT NULL DEFAULT 0,
+      is_available INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'sold_out')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS yield_offers (
+      id ${idCol},
+      yield_id INTEGER NOT NULL REFERENCES crop_yields(id) ON DELETE CASCADE,
+      farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      buyer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      requested_quantity DOUBLE PRECISION NOT NULL DEFAULT 1,
+      offered_price DOUBLE PRECISION,
+      needs_transport INTEGER NOT NULL DEFAULT 0,
+      message TEXT,
+      status TEXT NOT NULL DEFAULT 'new',
+      farmer_reply TEXT,
+      responded_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS farm_equipment (
+      id ${idCol},
+      seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category TEXT NOT NULL,
+      sub_type TEXT,
+      title TEXT NOT NULL,
+      brand_or_breed TEXT,
+      condition TEXT NOT NULL CHECK(condition IN ('first_hand', 'second_hand')),
+      price DOUBLE PRECISION NOT NULL,
+      negotiable INTEGER NOT NULL DEFAULT 1,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      description TEXT,
+      photos_json TEXT NOT NULL DEFAULT '[]',
+      video_url TEXT,
+      location_name TEXT,
+      latitude DOUBLE PRECISION,
+      longitude DOUBLE PRECISION,
+      contact_number TEXT NOT NULL,
+      delivery_available INTEGER NOT NULL DEFAULT 0,
+      is_available INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS equipment_inquiries (
+      id ${idCol},
+      equipment_id INTEGER NOT NULL REFERENCES farm_equipment(id) ON DELETE CASCADE,
+      seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      buyer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      requested_quantity INTEGER NOT NULL DEFAULT 1,
+      offered_price DOUBLE PRECISION,
+      message TEXT,
+      status TEXT NOT NULL DEFAULT 'new',
+      seller_reply TEXT,
+      responded_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS feedback_queries (
       id ${idCol},
       user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -290,7 +370,63 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS owner_reply TEXT;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS responded_at TEXT;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS updated_at TEXT;`);
+    await rawExec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;`);
+    await rawExec(`ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('farmer', 'shop_owner', 'merchant'));`);
+    await rawExec(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_role_check;`);
+    await rawExec(`ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_role_check CHECK (recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all'));`);
   } else {
+    const usersSchema = await rawGet(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`);
+    if (usersSchema?.sql && !usersSchema.sql.includes("'merchant'")) {
+      await rawExec(`
+        PRAGMA foreign_keys = OFF;
+        BEGIN;
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          role TEXT NOT NULL CHECK(role IN ('farmer', 'shop_owner', 'merchant')),
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL UNIQUE,
+          email TEXT,
+          firebase_uid TEXT,
+          password_hash TEXT NOT NULL,
+          location_name TEXT,
+          latitude DOUBLE PRECISION,
+          longitude DOUBLE PRECISION,
+          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO users_new (id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at)
+        SELECT id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+      `);
+    }
+    const notifSchema = await rawGet(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notifications'`);
+    if (notifSchema?.sql && !notifSchema.sql.includes("'merchant'")) {
+      await rawExec(`
+        PRAGMA foreign_keys = OFF;
+        BEGIN;
+        CREATE TABLE notifications_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          recipient_role TEXT NOT NULL CHECK(recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all')),
+          recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+          event_type TEXT NOT NULL,
+          title TEXT NOT NULL,
+          message TEXT NOT NULL,
+          link_tab TEXT,
+          reference_id INTEGER,
+          is_read INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO notifications_new (id, recipient_role, recipient_user_id, event_type, title, message, link_tab, reference_id, is_read, created_at)
+        SELECT id, recipient_role, recipient_user_id, event_type, title, message, link_tab, reference_id, is_read, created_at FROM notifications;
+        DROP TABLE notifications;
+        ALTER TABLE notifications_new RENAME TO notifications;
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+      `);
+    }
     const userCols = await rawAll(`PRAGMA table_info(users)`);
     if (!userCols.some((c) => c.name === 'firebase_uid')) {
       await rawExec(`ALTER TABLE users ADD COLUMN firebase_uid TEXT;`);
@@ -358,7 +494,13 @@ async function initializeSchemaAndSeed() {
   );
 
   const countRow = await rawGet(`SELECT COUNT(*) AS cnt FROM users`);
-  if (Number(countRow?.cnt || 0) > 0) return;
+  if (Number(countRow?.cnt || 0) === 0) {
+    await seedInitialUsersAndShops();
+  }
+  await seedMarketplaceIfEmpty();
+}
+
+async function seedInitialUsersAndShops() {
 
   const now = new Date().toISOString();
   const demoPass = hashPassword('farmer123');
@@ -498,6 +640,58 @@ async function initializeSchemaAndSeed() {
     `INSERT INTO activity_logs (actor_role, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?)`,
     ['system', 'System', 'seed_initialized', 'Seeded initial demo shops, farmer account, and 12 agricultural barcode catalog products.', now]
   );
+}
+
+async function seedMarketplaceIfEmpty() {
+  const now = new Date().toISOString();
+  const merchRow = await rawGet(`SELECT id FROM users WHERE role = 'merchant' LIMIT 1`);
+  if (!merchRow) {
+    await rawInsert(
+      `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
+       VALUES ('merchant', ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+      ['Koteswara Rao (Buyer)', '9848055566', 'buyer@gunturmandi.in', hashPassword('merchant123'), 'Guntur Market Yard', 16.3067, 80.4365, now]
+    );
+  }
+
+  const farmerRow = await rawGet(`SELECT id, phone, location_name, latitude, longitude FROM users WHERE role = 'farmer' ORDER BY id ASC LIMIT 1`);
+  const shopOwnerRow = await rawGet(`SELECT id, phone, location_name, latitude, longitude FROM users WHERE role = 'shop_owner' ORDER BY id ASC LIMIT 1`);
+
+  const yieldCount = await rawGet(`SELECT COUNT(*) AS cnt FROM crop_yields`);
+  if (Number(yieldCount?.cnt || 0) === 0 && farmerRow) {
+    const sampleYields = [
+      ['rice', 'Rice / Paddy', 'Sona Masoori (BPT 5204)', 65, 'Quintals', 2450, 'Grade A • Well Dried (12% moisture)', '2026-12-10', 'Freshly harvested Sona Masoori paddy, clean grain, ready for direct mandi or mill pickup.', '["/images/shop-demo-1.svg"]', 1],
+      ['chilli', 'Chilli / Mirchi', 'Guntur Sannam (S4 / 334)', 30, 'Quintals', 18200, 'Export Quality • Bright Red', '2026-12-08', 'Sun-dried Guntur S4 red chillies packed in 40kg bags. Sample inspection welcome.', '["/images/shop-demo-2.svg"]', 1],
+      ['groundnut', 'Groundnut / Peanut', 'Kadiri-6 (K6)', 40, 'Quintals', 6400, 'Bold Pods • High Oil Content', '2026-12-12', 'High-yield Kadiri-6 groundnut pods sorted and stored in dry shed.', '["/images/shop-demo-3.svg"]', 0],
+    ];
+    for (const y of sampleYields) {
+      await rawRun(
+        `INSERT INTO crop_yields (farmer_id, crop_category, crop_name, variety_type, quantity, unit, price_per_unit, quality_grade, harvest_date, description, photos_json, location_name, latitude, longitude, contact_number, delivery_available, is_available, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?)`,
+        [farmerRow.id, ...y.slice(0, 10), farmerRow.location_name || 'Mangalagiri, Guntur', farmerRow.latitude || 16.4307, farmerRow.longitude || 80.5683, farmerRow.phone, y[10], now, now]
+      );
+    }
+  }
+
+  const equipCount = await rawGet(`SELECT COUNT(*) AS cnt FROM farm_equipment`);
+  if (Number(equipCount?.cnt || 0) === 0 && (shopOwnerRow || farmerRow)) {
+    const sellerA = shopOwnerRow || farmerRow;
+    const sellerB = farmerRow || shopOwnerRow;
+    const seedItems = [
+      [sellerB.id, 'tractors', 'Tractor', 'Mahindra 575 DI Tractor (45 HP, 2021)', 'Mahindra', 'second_hand', 465000, 1, 1, 'Well-maintained 45 HP tractor with 1,450 hours run, good tyres, and cultivator attachment.', 0],
+      [sellerA.id, 'pumps', 'Submersible Borewell Pump', 'Kirloskar 5HP Submersible Water Pump Set', 'Kirloskar', 'first_hand', 28500, 0, 6, 'Brand new copper-winding 5HP 3-phase borewell pump with warranty and starter box.', 1],
+      [sellerA.id, 'pipes', 'HDPE Agriculture Pipe', 'HDPE Irrigation Pipe 90mm (500m Bundle)', 'Jain Irrigation', 'first_hand', 19500, 1, 12, 'UV-stabilized ISI-mark 6 kg/cm2 HDPE sprinkler & drip mainline pipes.', 1],
+      [sellerB.id, 'livestock', 'Milking Buffalo (Murrah / Mehsana)', 'Healthy Murrah Milking Buffalo (12L/day)', 'Murrah Breed', 'second_hand', 82000, 1, 2, 'Vaccinated 4-year-old Murrah buffalo giving 12 liters milk daily, gentle temperament.', 0],
+      [sellerB.id, 'bull_carts', 'Tyre Bull Cart', 'Heavy-Duty Iron & Tyre Bull Cart (Double Yoke)', 'Local Agro Forge', 'second_hand', 26000, 1, 1, 'Strong steel-frame bullock cart with MRF heavy-load tyres, ready for harvest transport.', 0],
+    ];
+    for (const eq of seedItems) {
+      const sUser = eq[0] === sellerA.id ? sellerA : sellerB;
+      await rawRun(
+        `INSERT INTO farm_equipment (seller_id, category, sub_type, title, brand_or_breed, condition, price, negotiable, quantity, description, photos_json, location_name, latitude, longitude, contact_number, delivery_available, is_available, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [...eq.slice(0, 10), sUser.location_name || 'Mangalagiri, Guntur', sUser.latitude || 16.4307, sUser.longitude || 80.5683, sUser.phone, eq[10], now, now]
+      );
+    }
+  }
 }
 
 export async function ensureReady() {

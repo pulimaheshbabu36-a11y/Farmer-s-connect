@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X, RefreshCw } from 'lucide-react';
+import { LogOut, Sprout, Store, ShoppingBag, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X, RefreshCw } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import { INDIAN_LANGUAGES, LanguageProvider, useLanguage } from './i18n';
 import AuthSection from './components/AuthSection';
 import FarmerDashboard from './components/FarmerDashboard';
 import ShopOwnerDashboard from './components/ShopOwnerDashboard';
+import MerchantDashboard from './components/MerchantDashboard';
 import PrivateAdminModal from './components/PrivateAdminModal';
 import AdminDashboard from './components/AdminDashboard';
 import FeedbackModal from './components/FeedbackModal';
@@ -272,12 +273,20 @@ function AppContent() {
                 <div className="hidden sm:flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
                   {user.role === 'shop_owner' ? (
                     <Store className="h-3.5 w-3.5 text-emerald-700" />
+                  ) : user.role === 'merchant' ? (
+                    <ShoppingBag className="h-3.5 w-3.5 text-amber-700" />
                   ) : (
                     <Sprout className="h-3.5 w-3.5 text-emerald-700" />
                   )}
                   <span>{user.name}</span>
                   <span className="text-emerald-600">
-                    ({user.role === 'shop_owner' ? t('shopOwnerWord') : t('farmerWord')})
+                    (
+                    {user.role === 'shop_owner'
+                      ? t('shopOwnerWord')
+                      : user.role === 'merchant'
+                        ? t('merchantWord')
+                        : t('farmerWord')}
+                    )
                   </span>
                 </div>
                 <button
@@ -322,6 +331,8 @@ function AppContent() {
           <AuthSection onAuthSuccess={(u) => setUser(u)} />
         ) : user.role === 'shop_owner' ? (
           <ShopOwnerDashboard user={user} navSignal={dashboardSignal} />
+        ) : user.role === 'merchant' ? (
+          <MerchantDashboard user={user} navSignal={dashboardSignal} />
         ) : (
           <FarmerDashboard
             user={user}

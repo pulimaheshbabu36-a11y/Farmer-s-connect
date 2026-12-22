@@ -8,6 +8,8 @@ import {
   RefreshCw,
   ShoppingCart,
   Store,
+  Tractor,
+  Sprout,
   Volume2,
   VolumeX,
   X,
@@ -68,9 +70,17 @@ export async function showBrowserNotification(title, body) {
 function getEventBadge(eventType) {
   switch (eventType) {
     case 'farmer_order':
+    case 'crop_yield_offer':
       return { Icon: ShoppingCart, cls: 'bg-amber-100 text-amber-800 border-amber-200' };
     case 'shop_response':
+    case 'farmer_yield_reply':
       return { Icon: Store, cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+    case 'crop_yield_listed':
+      return { Icon: Sprout, cls: 'bg-green-100 text-green-800 border-green-200' };
+    case 'equipment_listed':
+    case 'equipment_inquiry':
+    case 'equipment_reply':
+      return { Icon: Tractor, cls: 'bg-orange-100 text-orange-800 border-orange-200' };
     case 'query_clarified':
     case 'query_submitted':
       return { Icon: MessageCircleQuestion, cls: 'bg-sky-100 text-sky-800 border-sky-200' };

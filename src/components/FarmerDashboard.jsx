@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
 import { useLanguage } from '../i18n';
+import FarmerYieldSellPanel from './FarmerYieldSellPanel';
+import EquipmentMarketplace from './EquipmentMarketplace';
 
 const CATEGORY_ICONS = {
   fertilizers: Sprout,
@@ -73,8 +75,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
   useEffect(() => {
     if (!navSignal?.nonce) return;
-    if (navSignal.tab === 'orders') setViewMode('orders');
-    else if (navSignal.tab === 'shops') setViewMode('shops');
+    if (['orders', 'shops', 'sell_yield', 'equipment'].includes(navSignal.tab)) {
+      setViewMode(navSignal.tab);
+    }
     loadAll();
   }, [navSignal?.nonce]);
 
@@ -326,13 +329,35 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           >
             🛒 {t('myOrdersTab')} ({orders.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('sell_yield')}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+              viewMode === 'sell_yield' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            🌾 {t('sellYieldTab')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('equipment')}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+              viewMode === 'equipment' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            🚜 {t('equipmentTab')}
+          </button>
         </div>
         <span className="text-xs text-stone-500">
           {t('sortedNearest')} <strong>{location.label}</strong>
         </span>
       </div>
 
-      {loading ? (
+      {viewMode === 'sell_yield' ? (
+        <FarmerYieldSellPanel user={user} location={location} />
+      ) : viewMode === 'equipment' ? (
+        <EquipmentMarketplace user={user} location={location} />
+      ) : loading ? (
         <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
       ) : viewMode === 'orders' ? (
         <div className="space-y-4">

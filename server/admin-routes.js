@@ -89,7 +89,7 @@ export function createAdminRouter() {
       if (!title || !message) {
         return res.status(400).json({ error: 'Notification title and message are required.' });
       }
-      const role = ['all', 'farmer', 'shop_owner'].includes(recipientRole) ? recipientRole : 'all';
+      const role = ['all', 'farmer', 'shop_owner', 'merchant'].includes(recipientRole) ? recipientRole : 'all';
       await bumpAppUpdatedAt();
       const created = await createNotification({
         recipientRole: role,
@@ -446,7 +446,7 @@ export function createAdminRouter() {
       );
       if (existing.user_id) {
         await createNotification({
-          recipientRole: existing.user_role === 'shop_owner' ? 'shop_owner' : 'farmer',
+          recipientRole: ['farmer', 'shop_owner', 'merchant'].includes(existing.user_role) ? existing.user_role : 'farmer',
           recipientUserId: existing.user_id,
           eventType: 'query_clarified',
           title: `Admin Clarified Your ${existing.type === 'feedback' ? 'Feedback' : 'Query / Doubt'}`,

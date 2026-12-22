@@ -18,6 +18,7 @@ import {
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer } from '../api';
 import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
+import EquipmentMarketplace from './EquipmentMarketplace';
 
 export default function ShopOwnerDashboard({ user, navSignal }) {
   const { t } = useLanguage();
@@ -72,8 +73,9 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
 
   useEffect(() => {
     if (!navSignal?.nonce) return;
-    if (navSignal.tab === 'inquiries') setTab('inquiries');
-    else if (navSignal.tab === 'inventory') setTab('inventory');
+    if (['inquiries', 'inventory', 'equipment'].includes(navSignal.tab)) {
+      setTab(navSignal.tab);
+    }
     loadShopData();
   }, [navSignal?.nonce]);
 
@@ -449,6 +451,14 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
             }`}
           >
             {t('tabInquiries')} ({inquiries.filter((i) => i.status === 'new').length})
+          </button>
+          <button
+            onClick={() => setTab('equipment')}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'equipment' ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            🚜 {t('equipmentTab')}
           </button>
         </div>
       </div>
@@ -1208,6 +1218,17 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'equipment' && (
+        <EquipmentMarketplace
+          user={user}
+          location={
+            shop
+              ? { label: `${shop.city}, ${shop.district || ''}`, lat: shop.latitude, lng: shop.longitude }
+              : { label: user.location_name || 'Mangalagiri, Guntur', lat: user.latitude || 16.4307, lng: user.longitude || 80.5683 }
+          }
+        />
       )}
 
       {showScanner && (

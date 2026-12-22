@@ -148,3 +148,27 @@ export async function uploadImageToServer(file) {
     body: JSON.stringify({ filename: file.name, dataUrl }),
   });
 }
+
+export async function uploadMediaToServer(file) {
+  const isVideo = file.type.startsWith('video/');
+  if (isVideo) {
+    if (file.size > 3 * 1024 * 1024) {
+      throw new Error('Sample video must be under 3 MB (or paste a video link below).');
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read video file.'));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+    return apiFetch('/api/media/upload', {
+      method: 'POST',
+      body: JSON.stringify({ filename: file.name, dataUrl }),
+    });
+  }
+  const dataUrl = await compressImageFile(file);
+  return apiFetch('/api/media/upload', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name, dataUrl }),
+  });
+}
