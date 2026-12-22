@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LogOut, Sprout, Store, ShoppingBag, AlertTriangle, MessageCircleQuestion, Bot, Languages, Download, X, RefreshCw } from 'lucide-react';
+import { LogOut, Sprout, Store, ShoppingBag, AlertTriangle, MessageCircleQuestion, Languages, Download, X, RefreshCw } from 'lucide-react';
+import FarmAiIcon from './components/FarmAiIcon';
 import { apiFetch, getToken, setToken } from './api';
 import { firebaseSignOut } from './firebase';
 import { INDIAN_LANGUAGES, LanguageProvider, useLanguage } from './i18n';
@@ -300,7 +301,7 @@ function AppContent() {
                 onClick={() => setShowAiGuide(true)}
                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-xs hover:bg-emerald-800 transition"
               >
-                <Bot className="h-3.5 w-3.5 text-amber-200" />
+                <FarmAiIcon className="h-4 w-4 text-white" />
                 <span>{t('aiGuideBtn')}</span>
               </button>
             )}
@@ -336,7 +337,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className={`relative z-10 flex-1 mx-auto w-full ${shellWidth} px-3 py-5`}>
+      <main className={`relative z-10 flex-1 mx-auto w-full ${shellWidth} px-3 pt-4 ${user && !adminSession ? 'pb-16' : 'pb-6'}`}>
         {adminSession && adminPortalPreview ? (
           <div className="space-y-5">
             <div className="rounded-2xl bg-stone-900 text-white px-4 py-3 shadow-md border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">

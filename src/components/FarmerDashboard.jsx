@@ -19,7 +19,6 @@ import {
   MessageCircleQuestion,
   Plus,
   Minus,
-  Bot,
   Clock,
   Video,
   Image as ImageIcon,
@@ -39,6 +38,7 @@ import { useLanguage } from '../i18n';
 import FarmerYieldSellPanel from './FarmerYieldSellPanel';
 import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import FarmAiIcon from './FarmAiIcon';
 import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 
 const CATEGORY_ICONS = {
@@ -1099,7 +1099,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   onClick={onOpenAiGuide}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-900"
                 >
-                  <Bot className="h-4 w-4 text-amber-300" />
+                  <FarmAiIcon className="h-4 w-4 text-white" />
                   Ask AI Guide (All Languages)
                 </button>
               )}
@@ -1454,7 +1454,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     onClick={onOpenAiGuide}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
                   >
-                    <Bot className="h-3.5 w-3.5 text-amber-200" />
+                    <FarmAiIcon className="h-4 w-4 text-white" />
                     Clarify Doubt with AI
                   </button>
                 )}

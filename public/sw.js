@@ -1,4 +1,4 @@
-const CACHE_NAME = 'farmers-connect-v17';
+const CACHE_NAME = 'farmers-connect-v18';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

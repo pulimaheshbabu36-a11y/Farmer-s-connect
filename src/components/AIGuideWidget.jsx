@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Bot,
   X,
   Send,
   Volume2,
@@ -15,6 +14,7 @@ import {
   CheckCircle2,
   Languages,
 } from 'lucide-react';
+import FarmAiIcon from './FarmAiIcon';
 import { apiFetch } from '../api';
 import { INDIAN_LANGUAGES, useLanguage } from '../i18n';
 
@@ -434,21 +434,16 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
 
   return (
     <>
-      {!isOpen && (
+      {user && !isOpen && (
         <button
           type="button"
           onClick={() => onToggle(true)}
-          aria-label="Open AI Website Guide"
-          className="fixed bottom-20 right-4 sm:right-5 z-40 flex items-center gap-3 rounded-full bg-gradient-to-r from-emerald-700 to-green-800 px-4 py-3 text-white shadow-xl border-2 border-emerald-300/60 hover:scale-[1.03] active:scale-[0.98] transition cursor-pointer"
+          aria-label="Open Farming AI Guide"
+          title={t('aiLauncher')}
+          className="fixed bottom-4 right-3 sm:right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-700 via-emerald-800 to-green-900 text-white shadow-xl border-2 border-amber-300/80 hover:scale-105 active:scale-95 transition cursor-pointer"
         >
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
-            <Bot className="h-5 w-5" />
-            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 animate-pulse" />
-          </span>
-          <span className="text-left pr-1">
-            <span className="block text-xs font-extrabold leading-tight">{t('aiLauncher')}</span>
-            <span className="block text-[10px] text-emerald-100">{t('aiLauncherSub')}</span>
-          </span>
+          <FarmAiIcon className="h-6 w-6 text-white" />
+          <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-400 border border-white animate-pulse" />
         </button>
       )}
 
@@ -456,12 +451,12 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
         <div
           role="dialog"
           aria-label={t('aiTitle')}
-          className="fixed bottom-20 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] max-w-md rounded-3xl bg-white border border-emerald-200 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-6.5rem)]"
+          className="fixed bottom-4 right-3 sm:right-5 z-50 w-[calc(100vw-1.5rem)] max-w-md rounded-3xl bg-white border border-emerald-200 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-5.5rem)]"
         >
           <div className="bg-gradient-to-r from-emerald-800 to-green-900 px-4 py-3.5 text-white flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 shrink-0">
-                <Bot className="h-5 w-5 text-amber-200" />
+                <FarmAiIcon className="h-6 w-6 text-white" />
               </div>
               <div>
                 <h3 className="text-sm font-extrabold flex items-center gap-1.5">

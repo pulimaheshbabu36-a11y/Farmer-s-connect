@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { MessageCircleQuestion, Star, Send, X, CheckCircle2, Clock, Bot, RefreshCw } from 'lucide-react';
+import { MessageCircleQuestion, Star, Send, X, CheckCircle2, Clock, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api';
+import FarmAiIcon from './FarmAiIcon';
 
 export default function FeedbackModal({ user, onClose, onOpenAiGuide }) {
   const [type, setType] = useState('query'); // 'query' | 'feedback'
@@ -88,7 +89,7 @@ export default function FeedbackModal({ user, onClose, onOpenAiGuide }) {
                 onClick={onOpenAiGuide}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 shrink-0"
               >
-                <Bot className="h-3.5 w-3.5 text-amber-200" />
+                <FarmAiIcon className="h-4 w-4 text-white" />
                 Ask AI Guide Now
               </button>
             </div>
