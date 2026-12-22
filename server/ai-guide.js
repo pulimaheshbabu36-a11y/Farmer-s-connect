@@ -37,24 +37,24 @@ const INTENTS = [
     answers: {
       en: [
         'How to create your account in 4 easy steps:',
-        '1. Choose **Farmer Section** (to buy inputs) or **Shop Owner Section** (if you own an agri shop).',
-        '2. Tap the **Register** button on the right side of the sign-in box.',
-        '3. Enter your **Name**, **10-digit Mobile Number** (or Email), **Password**, and select your **Location** (or tap Use GPS).',
-        '4. Tap **Register Farmer Account**. Next time you can sign in with one tap!',
+        '1. Choose **Farmer Section** (buy inputs, equipment & sell yield), **Shop Owner Section** (list agri shop stock), or **Buyer / Merchant** (buy crops directly from farmers).',
+        '2. Tap **Register** on the sign-in card.',
+        '3. Enter **Name**, **10-digit Mobile Number** (or Email), **Password**, and set your **Location** with **Use GPS Location**.',
+        '4. Farmers can also optionally toggle **"Sell Crop Yield right now"** during registration to add crop photos/video immediately!',
       ].join('\n'),
       hi: [
         'नया खाता बनाना बहुत आसान है (4 आसान चरण):',
-        '1. **किसान विभाग** (खाद-दवाई खरीदने के लिए) या **दुकान मालिक विभाग** चुनें।',
-        '2. दाईं तरफ **रजिस्टर** बटन दबाएँ।',
-        '3. अपना **पूरा नाम**, **10 अंकों का मोबाइल नंबर**, **पासवर्ड** और अपना **गाँव/शहर** भरें।',
-        '4. **किसान खाता बनाएँ** दबाएँ — आपका खाता तुरंत बन जाएगा!',
+        '1. **किसान विभाग**, **दुकान मालिक विभाग**, या **खरीदार / व्यापारी (Buyer / Merchant)** चुनें।',
+        '2. **रजिस्टर** दबाएँ और नाम, 10 अंकों का मोबाइल नंबर, पासवर्ड और GPS लोकेशन भरें।',
+        '3. किसान चाहें तो रजिस्ट्रेशन के समय ही **"फसल उपज (Crop Yield)"** फोटो/वीडियो के साथ तुरंत जोड़ सकते हैं!',
+        '4. **खाता बनाएँ** दबाएँ — आपका खाता तुरंत तैयार हो जाएगा!',
       ].join('\n'),
       te: [
         'కొత్త ఖాతా తెరవడం చాలా సులభం (4 దశలు):',
-        '1. **రైతు విభాగం** లేదా **షాప్ యజమాని విభాగం** ఎంచుకోండి.',
-        '2. కుడివైపు ఉన్న **రిజిస్టర్** బటన్ పై నొక్కండి.',
-        '3. మీ **పేరు**, **10 అంకెల మొబైల్ నంబర్**, **పాస్‌వర్డ్**, మరియు **గ్రామం/పట్టణం** ఇవ్వండి.',
-        '4. **రైతు ఖాతా నమోదు చేయండి** నొక్కండి!',
+        '1. **రైతు విభాగం**, **షాప్ యజమాని విభాగం**, లేదా **కొనుగోలుదారు / వ్యాపారి (Buyer / Merchant)** ఎంచుకోండి.',
+        '2. **రిజిస్టర్** నొక్కి పేరు, 10 అంకెల మొబైల్ నంబర్, పాస్‌వర్డ్ మరియు GPS లొకేషన్ ఇవ్వండి.',
+        '3. రైతులు రిజిస్ట్రేషన్ సమయంలోనే కావాలంటే తమ **పంట దిగుబడి (Crop Yield)** ఫోటోలు/వీడియోతో అప్‌లోడ్ చేయవచ్చు!',
+        '4. **ఖాతా నమోదు చేయండి** నొక్కండి!',
       ].join('\n'),
       ta: [
         'புதிய கணக்கு உருவாக்க 4 எளிய படிகள்:',
@@ -127,7 +127,7 @@ const INTENTS = [
         '4. **کسان اکاؤنٹ بنائیں** بٹن دبائیں!',
       ].join('\n'),
     },
-    suggestions: ['login', 'gps_location', 'find_shops'],
+    suggestions: ['login', 'sell_yield', 'find_shops'],
   },
   {
     id: 'login',
@@ -242,20 +242,20 @@ const INTENTS = [
     ],
     answers: {
       en: [
-        'How to find nearby agricultural shops:',
-        '1. Sign in to the **Farmer Section**.',
-        '2. Select **"Nearby Shops"** tab.',
-        '3. Each card shows **distance (km)**, **shop photos**, **address**, and **Delivery badge**.',
-        '4. Tap **"View Shop & Products"** to see full stock, net weight, and phone number.',
+        'How to find nearby shops & open Shop Details:',
+        '1. From the **Farmer Categories Hub**, tap **Nearby Shops**.',
+        '2. Each shop card shows **distance (km)**, **Verified badge**, **shop photo**, and **Delivery** status.',
+        '3. Tap the **★ Star icon** to save favorite shops and filter with **Saved Shops** anytime.',
+        '4. Tap **Shop Details** to open the full dedicated Shop Page with photos, **WhatsApp**, **Call**, **Google Maps**, and in-shop product search!',
       ].join('\n'),
       hi: [
-        'नजदीकी कृषि दुकानें खोजने का तरीका:',
-        '1. **किसान विभाग** में लॉगिन करें।',
-        '2. **"नजदीकी दुकानें"** टैब चुनें।',
-        '3. हर दुकान की **दूरी (km)**, **फोटो**, **पता**, और **डिलीवरी जानकारी** दिखेगी।',
-        '4. पूरा स्टॉक और फोन नंबर देखने के लिए दुकान कार्ड पर दबाएँ।',
+        'नजदीकी दुकानें और पूरा Shop Details पेज देखने का तरीका:',
+        '1. किसान होम हब से **"नजदीकी दुकानें (Nearby Shops)"** कार्ड दबाएँ।',
+        '2. हर दुकान पर **दूरी (km)**, **Verified बैज**, **फोटो**, और **डिलीवरी** दिखेगी।',
+        '3. पसंदीदा दुकान को सेव करने के लिए **★ स्टार** दबाएँ।',
+        '4. **"Shop Details"** दबाकर पूरा शॉप पेज खोलें जहाँ **Call**, **WhatsApp**, **Maps** और सभी उत्पाद दिखते हैं।',
       ].join('\n'),
-      te: '1. **రైతు విభాగం** లో లాగిన్ అయి **"దగ్గరలోని షాపులు"** చూడండి. ప్రతి షాప్ దూరం (km), ఫోటోలు, అడ్రస్ మరియు స్టాక్ వివరాలు కనిపిస్తాయి.',
+      te: '1. రైతు హబ్‌లో **"Nearby Shops"** కార్డు నొక్కండి.\n2. ప్రతి షాప్ దూరం (km), Verified బ్యాడ్జ్, ఫోటో & డెలివరీ వివరాలు కనిపిస్తాయి.\n3. ఇష్టమైన షాప్ సేవ్ చేయడానికి **★ స్టార్** నొక్కండి.\n4. **"Shop Details"** నొక్కితే పూర్తి షాప్ పేజీ (ఫోటోలు, WhatsApp, Call, Maps & అన్ని ఉత్పత్తులు) తెరుచుకుంటుంది!',
       ta: '1. **விவசாயி பிரிவு** உள்நுழைந்து **"அருகிலுள்ள கடைகள்"** என்பதைத் தட்டவும். தூரம் (km), புகைப்படம் மற்றும் முகவரி தெரியும்.',
       kn: '1. **ರೈತ ವಿಭಾಗ**ದಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿ **"ಹತ್ತಿರದ ಅಂಗಡಿಗಳು"** ಟ್ಯಾಬ್ ನೋಡಿ. ದೂರ (km) ಮತ್ತು ಸ್ಟಾಕ್ ಕಾಣಿಸುತ್ತದೆ.',
       ml: '1. **കർഷക വിഭാഗത്തിൽ** ലോഗിൻ ചെയ്ത് **"അടുത്തുള്ള കടകൾ"** ടാബ് തുറക്കുക.',
@@ -288,18 +288,18 @@ const INTENTS = [
     ],
     answers: {
       en: [
-        'How to search Fertilizers, Pesticides, or Insecticides:',
-        '1. Tap **Fertilizers**, **Pesticides**, or **Insecticides** card (or **All Agri Inputs**).',
-        '2. Type **Urea**, **DAP**, **NPK**, or a brand name in the search box and tap **Search Shops**.',
-        '3. Switch to **"Products List"** to compare **Price (₹)**, **Net Weight**, and **Stock Left**.',
+        'How to browse category pages & search Fertilizers, Pesticides, or Insecticides:',
+        '1. On the Farmer Hub, tap **Fertilizers**, **Pesticides**, **Insecticides**, or **Compare All Agri Inputs** to open its dedicated page.',
+        '2. Search by **Urea**, **DAP**, **NPK**, or brand, and sort by **Nearest First**, **Lowest Price**, or filter **In Stock Only**.',
+        '3. Tap **Verify & Order** on any product to view **multiple product photos**, watch the **demo video**, check dosage, and place an order or ask a doubt!',
       ].join('\n'),
       hi: [
-        'खाद और कीटनाशक खोजने का तरीका:',
-        '1. **खाद / उर्वरक**, **फफूंद नाशक**, या **कीटनाशक** कार्ड दबाएँ।',
-        '2. सर्च बॉक्स में **Urea**, **DAP**, या **NPK** लिखकर **दुकानें खोजें** दबाएँ।',
-        '3. **"उत्पाद सूची"** में कीमत (₹), वजन (Net Weight) और बचा हुआ स्टॉक देखें।',
+        'खाद और कीटनाशक की अलग-अलग कैटेगरी पेज देखने का तरीका:',
+        '1. किसान होम हब पर **Fertilizers**, **Pesticides**, **Insecticides**, या **Compare All Agri Inputs** दबाकर अलग पेज खोलें।',
+        '2. **Urea**, **DAP**, **NPK** खोजें और **Nearest First** या **Lowest Price** से सॉर्ट करें।',
+        '3. किसी भी उत्पाद पर **Verify & Order** दबाकर सभी **फोटो, डेमो वीडियो**, वजन और खुराक देखें!',
       ].join('\n'),
-      te: '1. **ఎరువులు**, **పురుగుమందులు**, లేదా **క్రిమిసంహారకాలు** కార్డు నొక్కండి.\n2. సెర్చ్ బాక్స్‌లో **Urea / DAP / NPK** రాసి **షాపులు వెతకండి** నొక్కండి.\n3. **"ఉత్పత్తుల జాబితా"** లో ధర, బరువు మరియు స్టాక్ చూడండి.',
+      te: '1. రైతు హబ్‌లో **Fertilizers**, **Pesticides**, **Insecticides** లేదా **Compare All Agri Inputs** పై నొక్కి ప్రత్యేక పేజీ తెరవండి.\n2. **Urea / DAP / NPK** వెతికి **Nearest First** లేదా **Lowest Price** తో పోల్చండి.\n3. **Verify & Order** నొక్కి ఉత్పత్తి **ఫోటోలు, డెమో వీడియో**, బరువు & మోతాదు చూసి ఆర్డర్ చేయండి!',
       ta: '1. **உரங்கள்** அல்லது **பூச்சிக்கொல்லிகள்** பிரிவைத் தட்டவும்.\n2. தேடல் பெட்டியில் **Urea / DAP** எனத் தட்டச்சு செய்து விலை மற்றும் எடையை ஒப்பிடவும்.',
       kn: '1. **ರಸಗೊಬ್ಬರಗಳು** ಅಥವಾ **ಕೀಟನಾಶಕಗಳು** ಕಾರ್ಡ್ ಒತ್ತಿರಿ.\n2. ಹುಡುಕಾಟ ಬಾಕ್ಸ್‌ನಲ್ಲಿ **Urea / DAP** ಟೈಪ್ ಮಾಡಿ ಬೆಲೆ, ತೂಕ ಮತ್ತು ಸ್ಟಾಕ್ ನೋಡಿ.',
       ml: '1. **വളങ്ങൾ** അല്ലെങ്കിൽ **കീടനാശിനികൾ** വിഭാഗം തിരഞ്ഞെടുത്ത് വിലയും തൂക്കവും താരതമ്യം ചെയ്യുക.',
@@ -311,7 +311,7 @@ const INTENTS = [
       as: '1. **সাৰ** বা **কীটনাশক** বাছনি কৰি চাৰ্চ বাকচত **Urea / DAP** লিখি দাম আৰু ওজন চাওক।',
       ur: '1. **کھادیں** یا **کیڑے مار دوائیں** منتخب کر کے سرچ باکس میں **Urea / DAP** تلاش کریں۔',
     },
-    suggestions: ['delivery_call', 'safety_usage', 'find_shops'],
+    suggestions: ['delivery_call', 'farming_equipment', 'sell_yield'],
   },
   {
     id: 'delivery_call',
@@ -322,18 +322,18 @@ const INTENTS = [
     ],
     answers: {
       en: [
-        'How to call a shop or request delivery:',
-        '1. Tick **"Delivery Available Only"** next to the search bar to see shops that deliver.',
-        '2. Open any shop or product card to tap the **Call** button directly.',
-        '3. Or type your message in **Send Inquiry**, tick **Need Delivery**, and tap **Send Inquiry**.',
+        'How to call, WhatsApp, or place an order with delivery:',
+        '1. Open any product (**Verify & Order**) or **Shop Details** page to tap **Call** or **WhatsApp** directly.',
+        '2. Inside the product popup, choose **Place Order** (pick quantity with **+ / −**) or **Ask Doubt / Delivery**, tick delivery if needed, and send.',
+        '3. Track all shop replies in the dedicated **My Orders & Shop Responses** page — you get instant alerts when the shop responds!',
       ].join('\n'),
       hi: [
-        'दुकान को कॉल करने या डिलीवरी मँगाने का तरीका:',
-        '1. **"केवल डिलीवरी वाली दुकानें"** पर टिक करें।',
-        '2. किसी दुकान या उत्पाद को खोलकर सीधे **Call** बटन दबाएँ।',
-        '3. या **Send Inquiry** बॉक्स में अपनी जरूरत लिखकर **Need Delivery** चुनें और भेजें।',
+        'कॉल, व्हाट्सऐप या डिलीवरी के साथ ऑर्डर करने का तरीका:',
+        '1. किसी भी उत्पाद (**Verify & Order**) या **Shop Details** पेज में **Call** या **WhatsApp** दबाएँ।',
+        '2. ऑर्डर बॉक्स में **Place Order** (मात्रा चुनें) या **Ask Doubt** चुनकर भेजें।',
+        '3. दुकानदार का जवाब और स्टेटस **My Orders & Shop Responses** पेज पर लाइव देखें!',
       ].join('\n'),
-      te: '1. **"డెలివరీ ఉన్న షాపులు మాత్రమే"** టిక్ చేయండి.\n2. షాప్ లేదా ప్రొడక్ట్ తెరిచి **Call** బటన్ నొక్కండి లేదా **Need Delivery** టిక్ చేసి మెసేజ్ పంపండి.',
+      te: '1. ఏదైనా ఉత్పత్తి (**Verify & Order**) లేదా **Shop Details** పేజీలో **Call** లేదా **WhatsApp** నొక్కండి.\n2. **Place Order** (పరిమాణం ఎంచుకోండి) లేదా **Ask Doubt** పంపండి.\n3. షాప్ యజమాని సమాధానం **My Orders & Shop Responses** పేజీలో అలర్ట్‌తో వస్తుంది!',
       ta: '1. **"டெலிவரி உள்ளவை மட்டும்"** தேர்வு செய்யவும்.\n2. கடையைத் திறந்து நேரடியாக **Call** செய்யலாம் அல்லது **Send Inquiry** அனுப்பலாம்.',
       kn: '1. **"ಡೆಲಿವರಿ ಲಭ್ಯವಿರುವವು ಮಾತ್ರ"** ಟಿಕ್ ಮಾಡಿ.\n2. ಅಂಗಡಿ ತೆರೆದು **Call** ಮಾಡಿ ಅಥವಾ **Send Inquiry** ಕಳುಹಿಸಿ.',
       ml: '1. **"ഡെലിവറി ഉള്ളവ മാത്രം"** ടിക്ക് ചെയ്ത് കട തുറന്ന് **Call** ചെയ്യുകയോ സന്ദേശം അയക്കുകയോ ചെയ്യുക.',
@@ -345,7 +345,7 @@ const INTENTS = [
       as: '1. **"কেৱল ডেলিভাৰী থকা দোকান"** বাছনি কৰি দোকান খুলি **Call** বা **Inquiry** পঠিয়াওক।',
       ur: '1. **"صرف ڈیلیوری والی دکانیں"** منتخب کریں اور دکان کھول کر **Call** یا **Inquiry** بھیجیں۔',
     },
-    suggestions: ['safety_usage', 'gps_location', 'feedback'],
+    suggestions: ['notifications_alerts', 'safety_usage', 'find_shops'],
   },
   {
     id: 'shop_setup',
@@ -359,23 +359,23 @@ const INTENTS = [
   },
   {
     id: 'shop_inventory',
-    keywords: ['barcode', 'scan', 'inventory', 'add product', 'plus', 'minus', 'बारकोड', 'బార్‌కోడ్'],
+    keywords: ['barcode', 'scan', 'inventory', 'add product', 'product photo', 'product video', 'demo video', 'plus', 'minus', 'बारकोड', 'डेमो वीडियो', 'బార్‌కోడ్', 'డెమో వీడియో'],
     answers: {
-      en: '1. Open **Products & Barcode** tab.\n2. Tap **Scan Barcode** or enter product details manually, then publish live.\n3. Use **+ / −** buttons to update stock anytime.',
-      hi: '1. **उत्पाद और बारकोड** टैब खोलें।\n2. **Scan Barcode** दबाकर उत्पाद जोड़ें और **+ / −** से स्टॉक अपडेट करें।',
-      te: '1. **ఉత్పత్తులు & బార్‌కోడ్** ట్యాబ్ తెరిచి **Scan Barcode** ద్వారా ఉత్పత్తులు జోడించండి. **+ / −** తో స్టాక్ మార్చవచ్చు.',
+      en: '1. Open **Products & Barcode** tab.\n2. Tap **Scan Barcode** or enter details manually.\n3. Upload up to **6 product photos** and a **demo video (<=3 MB or video link)** so farmers can verify quality.\n4. Use **+ / −** buttons to update stock anytime.',
+      hi: '1. **उत्पाद और बारकोड** टैब खोलें।\n2. **Scan Barcode** दबाएँ और उत्पाद की **6 तक फोटो** व **डेमो वीडियो (<=3 MB या लिंक)** अपलोड करें।\n3. **+ / −** बटन से स्टॉक तुरंत अपडेट करें।',
+      te: '1. **Products & Barcode** ట్యాబ్ తెరిచి **Scan Barcode** నొక్కండి.\n2. ఉత్పత్తికి **6 ఫోటోల వరకు** మరియు **డెమో వీడియో (<=3 MB లేదా లింక్)** జత చేయండి.\n3. **+ / −** బటన్లతో స్టాక్ వెంటనే మార్చవచ్చు.',
     },
-    suggestions: ['shop_inquiries', 'shop_setup'],
+    suggestions: ['shop_inquiries', 'farming_equipment', 'shop_setup'],
   },
   {
     id: 'shop_inquiries',
     keywords: ['inquiries', 'farmer inquiry', 'requests', 'पूछताछ', 'అభ్యర్థనలు'],
     answers: {
-      en: 'Open the **Farmer Inquiries** tab in Shop Owner Dashboard to view farmer messages, delivery requests, and phone numbers.',
-      hi: 'दुकान डैशबोर्ड में **किसानों की पूछताछ** टैब खोलकर किसानों के संदेश और फोन नंबर देखें।',
-      te: 'షాప్ డ్యాష్‌బోర్డ్‌లో **రైతు అభ్యర్థనలు** ట్యాబ్ తెరిచి రైతుల ఫోన్ నంబర్లు మరియు మెసేజ్‌లు చూడండి.',
+      en: 'Open **Orders & Farmer Inquiries** in Shop Owner Dashboard to view farmer orders, quantities, and doubts. Tap **Accept**, **Ready**, **Delivered**, **Out of Stock**, or send a custom reply — the farmer receives an instant alert!',
+      hi: 'दुकान डैशबोर्ड में **Orders & Farmer Inquiries** खोलें और **Accept**, **Ready**, **Delivered**, या जवाब भेजें — किसान को तुरंत नोटिफिकेशन मिलेगा!',
+      te: 'షాప్ డ్యాష్‌బోర్డ్‌లో **Orders & Farmer Inquiries** తెరిచి **Accept**, **Ready**, **Delivered** లేదా సమాధానం పంపండి — రైతుకు వెంటనే అలర్ట్ వెళ్తుంది!',
     },
-    suggestions: ['shop_inventory', 'shop_setup'],
+    suggestions: ['shop_inventory', 'notifications_alerts', 'shop_setup'],
   },
   {
     id: 'safety_usage',
@@ -386,33 +386,148 @@ const INTENTS = [
     suggestions: ['search_products', 'delivery_call'],
   },
   {
-    id: 'feedback',
-    keywords: ['feedback', 'support', 'complaint', 'query', 'admin'],
+    id: 'sell_yield',
+    keywords: [
+      'yield', 'crop', 'sell crop', 'harvest', 'rice', 'paddy', 'chilli', 'mirchi', 'tobacco', 'groundnut', 'merchant', 'buyer',
+      'फसल', 'उपज', 'बेचें', 'धान', 'मिर्च', 'मूंगफली', 'व्यापारी',
+      'పంట', 'దిగుబడి', 'అమ్మాలి', 'వరి', 'మిర్చి', 'పొగాకు', 'వేరుశనగ', 'వ్యాపారి',
+      'பயிர்', 'விளைச்சல்', 'விற்க', 'அரிசி', 'மிளகாய்',
+      'ಬೆಳೆ', 'ಇಳುವರಿ', 'ಮಾರಾಟ',
+      'വിള', 'വിൽക്കുക',
+      'पीक', 'विक्री',
+      'પાક', 'વેચો',
+      'ফসল', 'বিক্রি',
+      'ਫਸਲ', 'ਵੇਚੋ',
+    ],
     answers: {
-      en: 'After signing in, tap **Queries & Feedback** in the top bar (or bottom of the page) to send a message directly to our support team.',
+      en: [
+        'How farmers sell crop yield directly to Buyers / Merchants:',
+        '1. Open the **Sell Crop Yield** page from the Farmer Hub (or toggle **"Sell Crop Yield"** while registering).',
+        '2. Pick from **13 Indian crop categories** (Rice, Chilli, Tobacco, Groundnut, Cotton, Pulses, Vegetables, Fruits, Spices, etc.) and select your exact **crop variety** (e.g., Sona Masoori, Guntur S4).',
+        '3. Enter available stock, price, harvest details, and upload **sample photos + a crop video (<=3 MB or video link)**.',
+        '4. Publish live! Verified merchants get alerted immediately and send **Buy Offers**, which you can **Accept**, mark **Ready**, or **Call**.',
+      ].join('\n'),
+      hi: [
+        'किसान अपनी फसल सीधे व्यापारियों को कैसे बेचें:',
+        '1. किसान होम हब से **"Sell Crop Yield"** पेज खोलें (या नया खाता बनाते समय भी जोड़ें)।',
+        '2. भारत की **13 फसल श्रेणियों** (धान, मिर्च, तंबाकू, मूंगफली, कपास, दालें आदि) और अपनी **किस्म (Variety)** चुनें।',
+        '3. स्टॉक की मात्रा, भाव और फसल की **सैंपल फोटो व वीडियो** अपलोड करके पब्लिश करें।',
+        '4. खरीदारों के **ऑफर** आने पर तुरंत अलर्ट मिलेगा — आप Accept या कॉल कर सकते हैं!',
+      ].join('\n'),
+      te: [
+        'రైతులు తమ పంట దిగుబడిని నేరుగా వ్యాపారులకు ఎలా అమ్మాలి:',
+        '1. రైతు హబ్‌లో **"Sell Crop Yield"** పేజీ తెరవండి (లేదా రిజిస్ట్రేషన్ సమయంలోనే పంట వివరాలు జోడించండి).',
+        '2. **13 భారతదేశ పంట రకాలు** (వరి/సోనా మసూరి, మిర్చి/గుంటూరు S4, పొగాకు, వేరుశనగ మొదలైనవి) మరియు ప్రత్యేక వెరైటీ ఎంచుకోండి.',
+        '3. స్టాక్, ధర, పంట **ఫోటోలు & వీడియో (<=3 MB లేదా లింక్)** అప్‌లోడ్ చేసి పబ్లిష్ చేయండి.',
+        '4. వ్యాపారులు పంపే **Buy Offers** చూసి Accept లేదా ఫోన్ చేయండి!',
+      ].join('\n'),
     },
-    suggestions: ['find_shops', 'search_products'],
+    suggestions: ['merchant_portal', 'notifications_alerts', 'farming_equipment'],
+  },
+  {
+    id: 'farming_equipment',
+    keywords: [
+      'tractor', 'equipment', 'machinery', 'gadget', 'pump', 'pipe', 'cow', 'buffalo', 'bull', 'cart', 'livestock', 'first hand', 'second hand', 'used',
+      'ट्रैक्टर', 'पंप', 'पाइप', 'गाय', 'भैंस', 'बैलगाड़ी', 'मशीन',
+      'ట్రాక్టర్', 'పంపు', 'పైపు', 'ఆవు', 'గేదె', 'ఎడ్లబండి', 'పరికరాలు',
+      'டிராக்டர்', 'பம்பு', 'மாடு',
+      'ಟ್ರ್ಯಾಕ್ಟರ್', 'ಪಂಪ್', 'ಹಸು',
+    ],
+    answers: {
+      en: [
+        'How to buy or sell First-Hand & Second-Hand Farming Products:',
+        '1. From the Farmer Hub (or Merchant/Shop portal), open **Products for Farming** (**Tractors, Pumps & Livestock**).',
+        '2. Filter by **First-Hand (New)** or **Second-Hand (Used)**, and pick a category: **Tractors & Gadgets**, **Water Pumps**, **Irrigation Pipes**, **Cows, Buffaloes & Bull Carts**, or **Farm Tools**.',
+        '3. Tap **Buy / Inspect Media & Offer** on any card to view photos, watch the **demo video**, call the seller, or send your offer price!',
+        '4. Tap **Sell New / Used Farm Product** to list your own item with up to **6 photos & sample video**.',
+      ].join('\n'),
+      hi: [
+        'नए (First-Hand) और पुराने (Second-Hand) कृषि उत्पाद खरीदने या बेचने का तरीका:',
+        '1. किसान हब में **"Products for Farming"** पेज खोलें।',
+        '2. **First-Hand** या **Second-Hand** और श्रेणी (**ट्रैक्टर, गैजेट, वाटर पंप, पाइप, गाय/भैंस, बैलगाड़ी**) चुनें।',
+        '3. किसी भी कार्ड पर फोटो व वीडियो देखें, कॉल करें या अपना **ऑफर** भेजें — या खुद का सामान बेचने के लिए लिस्ट करें!',
+      ].join('\n'),
+      te: '1. రైతు హబ్‌లో **"Products for Farming"** పేజీ తెరవండి.\n2. **First-Hand (కొత్తవి)** లేదా **Second-Hand (పాతవి)** ఎంచుకుని **ట్రాక్టర్లు, వాటర్ పంపులు, పైపులు, ఆవులు/గేదెలు, ఎడ్లబండ్లు** చూడండి.\n3. ఫోటోలు, వీడియో చూసి **ఆఫర్** పంపండి లేదా మీ వద్ద ఉన్న వాటిని ఫోటోలు/వీడియోతో అమ్మకానికి పెట్టండి!',
+    },
+    suggestions: ['sell_yield', 'find_shops', 'notifications_alerts'],
+  },
+  {
+    id: 'merchant_portal',
+    keywords: [
+      'merchant', 'buyer', 'buy crop', 'buy yield', 'offer', 'send offers', 'crop videos', 'watch crop', 'mandi', 'फसल कैसे खरीदें', 'ऑफर', 'పంటలు ఎలా కొనాలి', 'కొనుగోలు ఆఫర్',
+      'व्यापारी', 'खरीदार', 'मंडी', 'వ్యాపారి', 'కొనుగోలుదారు', 'మండీ',
+    ],
+    answers: {
+      en: [
+        'How Buyers / Merchants purchase crop yield directly from farmers:',
+        '1. Register or Sign In under **Buyer / Merchant** section on the home screen.',
+        '2. Filter listings by **13 Indian Crop Categories**, **Specific Variety** (e.g., Basmati, Guntur S4, Kadiri-6), and location.',
+        '3. Open any listing to inspect **sample photos & crop video**, then tap **Send Purchase Offer** with your offered price, quantity, and transport option.',
+        '4. Track farmer responses under **My Buy Offers** and browse **Equipment & Livestock** anytime!',
+      ].join('\n'),
+      hi: [
+        'खरीदार / व्यापारी सीधे किसानों से फसल कैसे खरीदें:',
+        '1. लॉगिन पेज पर **Buyer / Merchant** चुनकर खाता बनाएँ।',
+        '2. फसल श्रेणी, किस्म और दूरी के अनुसार किसानों की फसल देखें, सैंपल **फोटो और वीडियो** जांचें।',
+        '3. **Send Purchase Offer** से अपनी कीमत व मात्रा भेजें और **My Buy Offers** में किसान का जवाब देखें!',
+      ].join('\n'),
+      te: '1. హోమ్ స్క్రీన్‌లో **Buyer / Merchant** ఎంచుకుని రిజిస్టర్/లాగిన్ అవ్వండి.\n2. పంట రకం & వెరైటీ వారీగా రైతుల పంటల **ఫోటోలు, వీడియో** చూడండి.\n3. **Send Purchase Offer** ద్వారా ధర & పరిమాణం పంపి **My Buy Offers** లో రైతు సమాధానం చూడండి!',
+    },
+    suggestions: ['sell_yield', 'farming_equipment', 'notifications_alerts'],
+  },
+  {
+    id: 'notifications_alerts',
+    keywords: [
+      'notification', 'alert', 'bell', 'popup', 'install', 'app', 'update', 'pwa',
+      'नोटिफिकेशन', 'अलर्ट', 'घंटी', 'ऐप', 'इंस्टॉल', 'నోటిఫికేషన్', 'అలర్ట్', 'యాప్', 'ఇన్‌స్టాల్',
+    ],
+    answers: {
+      en: [
+        'How to turn on Live Alerts & Install the App:',
+        '1. Tap the **Alerts** bell button at the top-right bar after signing in.',
+        '2. Tap **Turn On** on the alert banner to allow instant popup notifications for farmer orders, shop replies, crop yield offers, and admin clarifications.',
+        '3. Tap **Install App** (top bar or footer) on Android/Chrome or "Add to Home Screen" on iPhone to use Farmer\'s Connect like a mobile app!',
+      ].join('\n'),
+      hi: [
+        'लाइव नोटिफिकेशन और ऐप इंस्टॉल करने का तरीका:',
+        '1. लॉगिन के बाद ऊपर दाईं ओर **Alerts (घंटी)** बटन दबाएँ और **"Turn On"** चुनें।',
+        '2. ऑर्डर, दुकान के जवाब और फसल ऑफर के अलर्ट तुरंत पॉप-अप होंगे।',
+        '3. मोबाइल ऐप की तरह उपयोग करने के लिए **"Install App"** दबाएँ!',
+      ].join('\n'),
+      te: '1. లాగిన్ అయ్యాక పైన ఉన్న **Alerts** బెల్ బటన్ నొక్కి **"Turn On"** చేయండి.\n2. ఆర్డర్లు, షాప్ రిప్లైలు మరియు పంట ఆఫర్ల అలర్ట్‌లు వెంటనే వస్తాయి.\n3. మొబైల్ యాప్‌లా వాడటానికి **"Install App"** నొక్కండి!',
+    },
+    suggestions: ['delivery_call', 'sell_yield', 'find_shops'],
+  },
+  {
+    id: 'feedback',
+    keywords: ['feedback', 'support', 'complaint', 'query', 'admin', 'doubt', 'clarify'],
+    answers: {
+      en: 'After signing in, tap **Queries, Doubts & Feedback** in the top bar (or **Ask Admin / Help** on Farmer Hub) to ask the Admin directly. When Admin clarifies your doubt, you get an instant **Alerts** notification!',
+      hi: 'लॉगिन के बाद ऊपर **"Queries, Doubts & Feedback"** दबाकर सीधे एडमिन को सवाल भेजें। जवाब आने पर आपको तुरंत नोटिफिकेशन मिलेगा!',
+      te: 'లాగిన్ అయ్యాక పైన **"Queries, Doubts & Feedback"** నొక్కి అడ్మిన్‌కు మీ సందేహం పంపండి. అడ్మిన్ సమాధానం ఇచ్చిన వెంటనే మీకు అలర్ట్ వస్తుంది!',
+    },
+    suggestions: ['notifications_alerts', 'find_shops', 'search_products'],
   },
 ];
 
 const OVERVIEW_ANSWERS = {
   en: [
-    "Welcome to **Farmer's Connect**! Use this website in 3 easy steps:",
-    '1. **Sign In or Register**: Pick **Farmer Section**, enter your 10-digit mobile number & village/town.',
-    '2. **Browse & Compare**: Select **Fertilizers**, **Pesticides**, or **Insecticides**, set your **GPS Location**, and check nearest shops, net weight & live stock.',
-    '3. **Call or Request Delivery**: Tap a shop or product to call directly or send a delivery inquiry.',
+    "Welcome to **Farmer's Connect**! Here is everything you can do:",
+    '1. **Farmer Pages**: Open dedicated pages for **Nearby Shops & Shop Details** (with ★ Saved Shops, Call, WhatsApp & Maps), **Fertilizers**, **Pesticides**, **Insecticides**, **Products for Farming** (1st & 2nd hand Tractors, Pumps, Pipes, Cows, Buffaloes, Bull Carts), and **Sell Crop Yield** (13 Indian crop categories with sample photos & video).',
+    '2. **Shop Owners**: Set up your shop profile & photos, scan barcodes, upload up to **6 product photos & demo video**, adjust stock with **+ / −**, and reply to farmer orders/doubts.',
+    '3. **Buyers / Merchants**: Browse farmer crop yields across India, watch sample videos, and send purchase offers directly.',
   ].join('\n'),
   hi: [
-    "**Farmer's Connect** में आपका स्वागत है! यह वेबसाइट किसानों को पास की दुकानों पर सही खाद व कीटनाशक खोजने में मदद करती है:",
-    '1. **लॉगिन / रजिस्टर**: **किसान विभाग** चुनकर मोबाइल नंबर और गाँव/शहर से खाता बनाएँ।',
-    '2. **खोजें और तुलना करें**: **खाद**, **कीटनाशक** चुनें और नजदीकी दुकानों में कीमत, वजन और स्टॉक देखें।',
-    '3. **कॉल या डिलीवरी**: दुकानदार को सीधे कॉल करें या डिलीवरी के लिए संदेश भेजें।',
+    "**Farmer's Connect** में आपका स्वागत है! यहाँ आप यह सब कर सकते हैं:",
+    '1. **किसान पेज**: **नजदीकी दुकानें और Shop Details**, **खाद / कीटनाशक** के अलग पेज, **नए/पुराने कृषि यंत्र व पशु (ट्रैक्टर, पंप, पाइप, गाय/भैंस)**, और **फसल उपज (Crop Yield)** फोटो व वीडियो के साथ सीधे व्यापारियों को बेचें।',
+    '2. **दुकान मालिक**: फोटो, बारकोड स्कैन, 6 उत्पाद फोटो व वीडियो अपलोड, और किसानों के ऑर्डर का जवाब दें।',
+    '3. **खरीदार / व्यापारी**: किसानों की फसल के फोटो व वीडियो देखकर सीधे खरीद ऑफर भेजें।',
   ].join('\n'),
   te: [
-    "**Farmer's Connect** కు స్వాగతం! ఈ వెబ్‌సైట్ రైతులు తమ దగ్గరలోని షాపుల్లో ఎరువులు & పురుగుమందులు కనుగొనడానికి సహాయపడుతుంది:",
-    '1. **లాగిన్ / రిజిస్టర్**: **రైతు విభాగం** ఎంచుకుని మీ మొబైల్ నంబర్ & ఊరు ఇవ్వండి.',
-    '2. **వెతకండి**: **ఎరువులు**, **పురుగుమందులు** విభాగాల్లో ధర, బరువు మరియు స్టాక్ చూడండి.',
-    '3. **ఫోన్ / డెలివరీ**: షాప్‌కు నేరుగా ఫోన్ చేయండి లేదా డెలివరీ అభ్యర్థన పంపండి.',
+    "**Farmer's Connect** కు స్వాగతం! ఇందులోని ముఖ్యమైన ఫీచర్లు:",
+    '1. **రైతు పేజీలు**: **దగ్గరలోని షాపులు & Shop Details**, **ఎరువులు / పురుగుమందుల** ప్రత్యేక పేజీలు, **ట్రాక్టర్లు, పంపులు, పైపులు, ఆవులు/గేదెలు (1st & 2nd Hand)**, మరియు **పంట దిగుబడి అమ్మకం** (13 భారతదేశ పంటలు, ఫోటోలు & వీడియోలతో వ్యాపారులకు అమ్మకం).',
+    '2. **షాప్ యజమానులు**: బార్‌కోడ్ స్కాన్, 6 ఫోటోలు & వీడియో అప్‌లోడ్, **+ / −** స్టాక్, మరియు రైతుల ఆర్డర్లకు వెంటనే సమాధానం ఇవ్వడం.',
+    '3. **కొనుగోలుదారులు / వ్యాపారులు**: రైతుల పంట ఫోటోలు/వీడియోలు చూసి నేరుగా ఆఫర్లు పంపండి.',
   ].join('\n'),
   ta: "**Farmer's Connect** வரவேற்கிறது! அருகிலுள்ள கடைகளில் உரம் மற்றும் பூச்சிக்கொல்லிகள், விலை, எடை மற்றும் இருப்பைச் சரிபார்த்து நேரடியாக அழைக்கலாம்.",
   kn: "**Farmer's Connect** ಗೆ ಸ್ವಾಗತ! ಹತ್ತಿರದ ಅಂಗಡಿಗಳಲ್ಲಿ ರಸಗೊಬ್ಬರ, ಕೀಟನಾಶಕ, ಬೆಲೆ, ತೂಕ ಮತ್ತು ಸ್ಟಾಕ್ ನೋಡಿ ನೇರವಾಗಿ ಕರೆ ಮಾಡಬಹುದು.",
@@ -451,6 +566,9 @@ function matchBuiltInIntent(message, role) {
     if (role === 'shop_owner' && intent.id.startsWith('shop_')) {
       score += 0.5;
     }
+    if (role === 'merchant' && intent.id === 'merchant_portal') {
+      score += 1.5;
+    }
     if (score > bestScore) {
       bestScore = score;
       best = intent;
@@ -467,10 +585,10 @@ async function callGeminiGuide({ message, language, role, currentView, history =
   const langName = LANGUAGE_NAMES[language] || 'simple English';
   const systemInstruction = [
     "You are Kisan AI Guide, a patient, friendly assistant embedded inside the Farmer's Connect website.",
-    'Your job is to instruct farmers and shop owners who may never have used a website before.',
-    `Always reply in ${langName} using short, clear numbered steps (max 120 words).`,
+    'Your job is to instruct farmers, shop owners, and crop buyers/merchants clearly in simple steps.',
+    `Always reply in ${langName} using short, clear numbered steps (max 140 words).`,
     `Current user role: ${role || 'guest'}. Current view: ${currentView || 'portal'}.`,
-    'Key UI features: Auth screen (Farmer Section / Shop Owner Section, Login / Register, 10-digit Mobile Phone or Email, Forgot password?, GPS location), Farmer Dashboard (Use My GPS / Change Area, Search, Delivery Available Only, Fertilizers/Pesticides/Insecticides categories, Nearby Shops vs Products List, Call & Send Inquiry), Shop Owner Dashboard (Shop Profile & Photos, Products & Barcode scan, + / - stock, Farmer Inquiries).',
+    'Key UI features: Auth screen (Farmer Section, Shop Owner Section, Buyer/Merchant Section; Login / Register / Forgot password?; Mobile Phone, Email, Google Sign-In; GPS location; optional Sell Crop Yield with photos/video during Farmer registration), Farmer Portal Categories Hub with dedicated pages (Nearby Shops & Full Shop Details with ★ Save Shop, Call, WhatsApp, Maps & in-shop search; Fertilizers, Pesticides, Insecticides, Compare All Agri Inputs with sort & In-Stock filter, multi-photo & demo video verification, Place Order/Ask Doubt; Products for Farming 1st & 2nd hand Tractors, Gadgets, Water Pumps, Pipes, Cows, Buffaloes, Bull Carts with photos & video; Sell Crop Yield across 13 All-India crop categories & varieties with sample photos/video & buyer offers; My Orders & Shop Responses), Shop Owner Portal (Shop Profile & Photos, Products & Barcode scan with up to 6 photos & demo video, + / - stock, respond to Farmer Orders & Inquiries, Equipment listing), Buyer/Merchant Portal (browse 13 Indian crop categories & varieties, watch crop sample videos, send buy offers, Equipment marketplace), Alerts Bell + Browser Popup Alerts + Install App PWA + Queries & Feedback.',
     'Do not invent features that are not listed above.',
   ].join('\n');
 
@@ -512,10 +630,12 @@ export async function generateGuideResponse({ message, language = 'en', role = '
           mode: 'gemini',
           language: lang,
           suggestions: role === 'shop_owner'
-            ? ['shop_setup', 'shop_inventory', 'shop_inquiries']
-            : role === 'farmer'
-              ? ['find_shops', 'search_products', 'delivery_call']
-              : ['register', 'login', 'find_shops'],
+            ? ['shop_setup', 'shop_inventory', 'shop_inquiries', 'farming_equipment']
+            : role === 'merchant'
+              ? ['merchant_portal', 'sell_yield', 'farming_equipment', 'notifications_alerts']
+              : role === 'farmer'
+                ? ['find_shops', 'search_products', 'sell_yield', 'farming_equipment', 'notifications_alerts']
+                : ['register', 'login', 'sell_yield', 'find_shops'],
         };
       }
     } catch (err) {
@@ -541,9 +661,11 @@ export async function generateGuideResponse({ message, language = 'en', role = '
     language: lang,
     suggestions:
       role === 'shop_owner'
-        ? ['shop_setup', 'shop_inventory', 'shop_inquiries']
-        : role === 'farmer'
-          ? ['gps_location', 'search_products', 'delivery_call']
-          : ['register', 'login', 'find_shops'],
+        ? ['shop_setup', 'shop_inventory', 'shop_inquiries', 'farming_equipment']
+        : role === 'merchant'
+          ? ['merchant_portal', 'sell_yield', 'farming_equipment', 'notifications_alerts']
+          : role === 'farmer'
+            ? ['find_shops', 'search_products', 'sell_yield', 'farming_equipment', 'notifications_alerts']
+            : ['register', 'login', 'sell_yield', 'find_shops'],
   };
 }

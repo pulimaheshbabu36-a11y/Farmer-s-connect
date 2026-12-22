@@ -137,38 +137,77 @@ const TOUR_STEPS = {
   },
   farmer: {
     en: [
-      { title: 'Set Your Farm Location', body: 'Tap "Use My GPS" or select your town in "Change Area...". Shops sort nearest km first.' },
-      { title: 'Pick a Category or Search', body: 'Tap Fertilizers, Pesticides, or Insecticides — or search Urea/DAP and tap "Search Shops".' },
-      { title: 'Compare Shops & Products', body: 'Switch between "Nearby Shops" and "Products List" to check price (₹), net weight (kg/L), and live stock.' },
-      { title: 'Call Shop or Request Delivery', body: 'Open any shop or product card to call directly or send an inquiry with "Need Delivery" checked.' },
+      { title: 'Set Your Farm Location', body: 'Tap "Use My GPS" or pick your town in "Change Area...". Shops sort nearest km first.' },
+      { title: 'Open Any Dedicated Category Page', body: 'From the Farmer Hub, tap Nearby Shops, Fertilizers, Pesticides, Insecticides, or Compare All Agri Inputs to open its own page.' },
+      { title: 'Inspect Photos, Video & Shop Details', body: 'Save favorite shops (★), open Full Shop Details, watch product demo videos, compare net weight/price, and Call, WhatsApp, or Place Order.' },
+      { title: 'Buy or Sell Farming Equipment & Livestock', body: 'Open "Products for Farming" to browse or list 1st & 2nd hand Tractors, Water Pumps, Pipes, Cows, Buffaloes & Bull Carts with photos & videos.' },
+      { title: 'Sell Crop Yield Directly to Merchants', body: 'Open "Sell Crop Yield", pick from 13 Indian crop categories & varieties, upload sample photos & video, and accept Buyer Offers.' },
+      { title: 'Track Orders & Enable Live Alerts', body: 'Open "My Orders & Shop Responses" and tap Alerts → Turn On so you never miss a shop reply or buyer offer.' },
     ],
     hi: [
       { title: 'अपने खेत की लोकेशन सेट करें', body: 'ऊपर "मेरा GPS उपयोग करें" दबाएँ या "क्षेत्र बदलें..." से अपना शहर चुनें।' },
-      { title: 'श्रेणी चुनें या खोजें', body: 'खाद या कीटनाशक चुनें, या सर्च बॉक्स में Urea/DAP लिखकर "दुकानें खोजें" दबाएँ।' },
-      { title: 'कीमत, वजन और स्टॉक जांचें', body: '"नजदीकी दुकानें" और "उत्पाद सूची" में कीमत (₹), वजन और स्टॉक देखें।' },
-      { title: 'कॉल करें या डिलीवरी मांगें', body: 'दुकान खोलकर सीधे कॉल करें या डिलीवरी के लिए संदेश भेजें।' },
+      { title: 'अलग-अलग कैटेगरी पेज खोलें', body: 'किसान होम हब से Nearby Shops, Fertilizers, Pesticides या Insecticides दबाकर उसका अलग पेज खोलें।' },
+      { title: 'फोटो, वीडियो और शॉप विवरण देखें', body: 'पसंदीदा दुकान ★ सेव करें, उत्पाद फोटो/वीडियो देखें और Call, WhatsApp या ऑर्डर भेजें।' },
+      { title: 'ट्रैक्टर, पंप, पाइप व पशु खरीदें/बेचें', body: '"Products for Farming" में नए व पुराने कृषि उत्पाद फोटो और वीडियो के साथ खरीदें या बेचें।' },
+      { title: 'सीधे व्यापारियों को फसल बेचें', body: '"Sell Crop Yield" में 13 फसल श्रेणियों से फसल चुनकर फोटो व वीडियो के साथ व्यापारियों से ऑफर पाएं।' },
+      { title: 'ऑर्डर ट्रैक करें और अलर्ट चालू करें', body: '"My Orders" में दुकान का जवाब देखें और Alerts से लाइव पॉप-अप नोटिफिकेशन चालू करें।' },
     ],
     te: [
       { title: 'మీ లొకేషన్ సెట్ చేయండి', body: '"నా GPS వాడండి" నొక్కండి లేదా "ప్రాంతం మార్చండి..." నుండి పట్టణం ఎంచుకోండి.' },
-      { title: 'విభాగం ఎంచుకోండి లేదా వెతకండి', body: 'ఎరువులు/పురుగుమందులు కార్డు నొక్కండి లేదా Urea, DAP వెతకండి.' },
-      { title: 'ధర, బరువు, స్టాక్ పోల్చి చూడండి', body: '"దగ్గరలోని షాపులు" మరియు "ఉత్పత్తుల జాబితా" లో ధర & బరువు చూడండి.' },
-      { title: 'ఫోన్ చేయండి లేదా డెలివరీ అడగండి', body: 'షాప్ తెరిచి ఫోన్ చేయండి లేదా డెలివరీ మెసేజ్ పంపండి.' },
+      { title: 'ప్రత్యేక కేటగిరీ పేజీలు తెరవండి', body: 'రైతు హబ్‌లో Nearby Shops, Fertilizers, Pesticides లేదా Insecticides నొక్కి ప్రత్యేక పేజీ తెరవండి.' },
+      { title: 'ఫోటోలు, వీడియో & షాప్ వివరాలు చూడండి', body: 'ఇష్టమైన షాప్ ★ సేవ్ చేయండి, ఉత్పత్తి ఫోటోలు/వీడియో చూసి Call, WhatsApp లేదా ఆర్డర్ పంపండి.' },
+      { title: 'ట్రాక్టర్లు, పంపులు, పైపులు & పశువులు', body: '"Products for Farming" లో 1st & 2nd hand వ్యవసాయ ఉత్పత్తులను ఫోటోలు, వీడియోతో కొనండి లేదా అమ్మండి.' },
+      { title: 'వ్యాపారులకు పంట దిగుబడి అమ్మండి', body: '"Sell Crop Yield" లో 13 పంట రకాలు, ఫోటోలు & వీడియో అప్‌లోడ్ చేసి Buyer Offers పొందండి.' },
+      { title: 'ఆర్డర్లు & లైవ్ అలర్ట్‌లు', body: '"My Orders" లో షాప్ రిప్లై చూడండి మరియు Alerts లో "Turn On" నొక్కి వెంటనే అలర్ట్‌లు పొందండి.' },
     ],
   },
   shop_owner: {
     en: [
-      { title: 'Complete Your Shop Profile', body: 'Open "Shop Profile & Photos" tab, add shop name, phone, WhatsApp, address, delivery info, and 1–2 shop photos.' },
-      { title: 'Add Products with Barcode or Form', body: 'In "Products & Barcode", tap "Scan Barcode" or enter details manually and publish live.' },
+      { title: 'Complete Your Shop Profile', body: 'Open "Shop Profile & Photos", add shop name, phone, WhatsApp, address, delivery info, and shop photos.' },
+      { title: 'Add Products with Photos & Video', body: 'In "Products & Barcode", scan barcodes and upload up to 6 product photos plus a demo video (<=3 MB or video link).' },
       { title: 'Update Stock Anytime', body: 'Use + and − buttons on any product card whenever bags or bottles are sold or restocked.' },
-      { title: 'Respond to Farmer Inquiries', body: 'Open "Farmer Inquiries" to view farmer requests and call them directly.' },
+      { title: 'Reply to Farmer Orders & Doubts', body: 'Open "Orders & Farmer Inquiries" to mark Accept, Ready, Delivered, or reply — the farmer gets an instant alert.' },
+      { title: 'Sell Farming Equipment & Pumps', body: 'Open the Equipment tab in your dashboard to also list water pumps, pipes, tools, or machinery.' },
     ],
     hi: [
       { title: 'दुकान प्रोफाइल पूरा करें', body: '"दुकान प्रोफाइल और फोटो" में नाम, फोन, पता, डिलीवरी व फोटो सेव करें।' },
-      { title: 'बारकोड या फॉर्म से उत्पाद जोड़ें', body: '"उत्पाद और बारकोड" में Scan Barcode से उत्पाद पब्लिश करें।' },
+      { title: 'फोटो और वीडियो के साथ उत्पाद जोड़ें', body: '"उत्पाद और बारकोड" में Scan Barcode से उत्पाद, 6 तक फोटो और डेमो वीडियो पब्लिश करें।' },
       { title: 'स्टॉक तुरंत अपडेट करें', body: '+ और − बटन से स्टॉक कम या ज्यादा करें।' },
-      { title: 'किसानों की पूछताछ देखें', body: '"किसानों की पूछताछ" टैब में किसानों के संदेश देखें।' },
+      { title: 'किसानों के ऑर्डर का जवाब दें', body: '"Orders & Farmer Inquiries" में Accept, Ready, Delivered या उत्तर भेजें — किसान को तुरंत अलर्ट मिलेगा।' },
     ],
   },
+  merchant: {
+    en: [
+      { title: 'Browse 13 All-India Crop Categories', body: 'Filter farmer crop yields by Rice, Chilli, Tobacco, Groundnut & more, plus specific crop varieties like Sona Masoori or Guntur S4.' },
+      { title: 'Inspect Yield Photos & Sample Videos', body: 'Open any yield listing to check quality grade, stock, farmer location, sample photos, and crop video.' },
+      { title: 'Send Direct Purchase Offers', body: 'Enter your offer price (₹), requested quantity, and transport preference — the farmer receives an instant alert.' },
+      { title: 'Track Farmer Replies & Equipment', body: 'Check "My Buy Offers" for farmer acceptance/calls, or switch to Equipment & Livestock to buy/sell farm products.' },
+    ],
+    hi: [
+      { title: 'भारत की 13 फसल श्रेणियाँ देखें', body: 'धान, मिर्च, तंबाकू, मूंगफली और खास किस्मों के अनुसार किसानों की फसल खोजें।' },
+      { title: 'सैंपल फोटो और वीडियो जांचें', body: 'किसी भी फसल पर क्लिक करके क्वालिटी ग्रेड, मात्रा, फोटो और वीडियो देखें।' },
+      { title: 'सीधा खरीद ऑफर भेजें', body: 'अपना ऑफर मूल्य (₹), मात्रा और ट्रांसपोर्ट चुनकर भेजें — किसान को तुरंत अलर्ट मिलेगा।' },
+      { title: 'जवाब ट्रैक करें', body: '"My Buy Offers" में किसान का जवाब देखें या कृषि उपकरण बाजार भी देखें।' },
+    ],
+  },
+};
+
+const SUGGESTION_LABELS = {
+  register: { en: 'How to Register?', hi: 'रजिस्टर कैसे करें?', te: 'రిజిస్టర్ ఎలా అవ్వాలి?' },
+  login: { en: 'How to Sign In?', hi: 'लॉगिन कैसे करें?', te: 'లాగిన్ ఎలా అవ్వాలి?' },
+  find_shops: { en: 'Nearby Shops & Details', hi: 'नजदीकी दुकानें', te: 'దగ్గరలోని షాపులు' },
+  search_products: { en: 'Search Fertilizers & Prices', hi: 'खाद व कीमत खोजें', te: 'ఎరువులు & ధరలు' },
+  delivery_call: { en: 'Orders, Call & Delivery', hi: 'कॉल और डिलीवरी', te: 'ఆర్డర్లు & డెలివరీ' },
+  sell_yield: { en: 'Sell Crop Yield', hi: 'फसल उपज बेचें', te: 'పంట దిగుబడి అమ్మకం' },
+  farming_equipment: { en: 'Tractors, Pumps & Cows', hi: 'ट्रैक्टर, पंप व पशु', te: 'ట్రాక్టర్లు & పశువులు' },
+  merchant_portal: { en: 'Buyer / Merchant Guide', hi: 'खरीदार / व्यापारी गाइड', te: 'వ్యాపారి గाइड' },
+  notifications_alerts: { en: 'Alerts & Install App', hi: 'अलर्ट व ऐप इंस्टॉल', te: 'అలర్ట్‌లు & యాప్' },
+  shop_setup: { en: 'Shop Profile Setup', hi: 'शॉप प्रोफाइल सेटअप', te: 'షాప్ ప్రొఫైల్' },
+  shop_inventory: { en: 'Barcode, Photos & Video', hi: 'बारकोड, फोटो व वीडियो', te: 'బార్‌కోడ్, ఫోటో & వీడియో' },
+  shop_inquiries: { en: 'Reply to Farmer Orders', hi: 'किसान ऑर्डर जवाब', te: 'రైతు ఆర్డర్ల రిప్లై' },
+  gps_location: { en: 'Set GPS Location', hi: 'GPS लोकेशन सेट करें', te: 'GPS లొకేషన్' },
+  safety_usage: { en: 'Verify Weight & Dosage', hi: 'वजन व खुराक जांचें', te: 'బరువు & మోతాదు' },
+  feedback: { en: 'Ask Admin / Feedback', hi: 'एडमिन से पूछें', te: 'అడ్మిన్‌కు అడగండి' },
 };
 
 function renderSimpleBold(text) {
@@ -193,7 +232,14 @@ function renderSimpleBold(text) {
 
 export default function AIGuideWidget({ user, isOpen, onToggle }) {
   const { lang, setLang, t, langMeta } = useLanguage();
-  const roleKey = user?.role === 'shop_owner' ? 'shop_owner' : user ? 'farmer' : 'guest';
+  const roleKey =
+    user?.role === 'shop_owner'
+      ? 'shop_owner'
+      : user?.role === 'merchant'
+        ? 'merchant'
+        : user
+          ? 'farmer'
+          : 'guest';
 
   const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'tour'
   const [tourStep, setTourStep] = useState(0);
@@ -207,12 +253,41 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
   const endRef = useRef(null);
   const recognitionRef = useRef(null);
 
+  const extraFarmerPrompts =
+    lang === 'hi'
+      ? ['फसल उपज (Crop Yield) कैसे बेचें?', 'ट्रैक्टर, पंप या गाय कैसे खरीदें/बेचें?', 'अलर्ट और ऐप इंस्टॉल कैसे करें?']
+      : lang === 'te'
+        ? ['పంట దిగుబడి ఎలా అమ్మాలి?', 'ట్రాక్టర్లు, పంపులు లేదా ఆవులు ఎలా కొనాలి?', 'అలర్ట్‌లు & యాప్ ఇన్‌స్టాల్ ఎలా?']
+        : ['How do I sell my crop yield?', 'How do I buy tractors, pumps or cows?', 'How do I turn on alerts & install app?'];
+
+  const extraShopPrompts =
+    lang === 'hi'
+      ? ['उत्पाद के 6 फोटो व डेमो वीडियो कैसे डालें?']
+      : lang === 'te'
+        ? ['ఉత్పత్తి ఫోటోలు & డెమో వీడియో ఎలా పెట్టాలి?']
+        : ['How do I add product photos & video?'];
+
+  const merchantPrompts =
+    lang === 'hi'
+      ? ['किसानों से फसल कैसे खरीदें?', 'सैंपल वीडियो देखकर ऑफर कैसे भेजें?', 'ट्रैक्टर और कृषि उपकरण कैसे देखें?', 'ऑफर अलर्ट कैसे चालू करें?']
+      : lang === 'te'
+        ? ['రైతుల నుండి పంటలు ఎలా కొనాలి?', 'వీడియో చూసి కొనుగోలు ఆఫర్ ఎలా పంపాలి?', 'ట్రాక్టర్లు & పరికరాలు ఎలా చూడాలి?', 'అలర్ట్‌లు ఎలా ఆన్ చేయాలి?']
+        : ['How do I buy Rice, Chilli or Groundnut yields?', 'How do I watch crop videos & send offers?', 'How do I browse farming equipment?', 'How do I track farmer offer replies?'];
+
   const quickPrompts =
     roleKey === 'shop_owner'
-      ? [t('qShop1'), t('qShop2'), t('qShop3'), t('qShop4')]
-      : roleKey === 'farmer'
-        ? [t('qFarmer1'), t('qFarmer2'), t('qFarmer3'), t('qFarmer4')]
-        : [t('qGuest1'), t('qGuest2'), t('qGuest3'), t('qGuest4')];
+      ? [t('qShop1'), t('qShop2'), ...extraShopPrompts, t('qShop3'), t('qShop4')]
+      : roleKey === 'merchant'
+        ? merchantPrompts
+        : roleKey === 'farmer'
+          ? [t('qFarmer1'), t('qFarmer2'), ...extraFarmerPrompts, t('qFarmer4')]
+          : [
+              t('qGuest1'),
+              t('qGuest2'),
+              t('qGuest3'),
+              t('qGuest4'),
+              lang === 'te' ? 'రైతు పంట ఎలా అమ్మాలి?' : lang === 'hi' ? 'किसान फसल कैसे बेचें?' : 'How do farmers sell crop yield?',
+            ];
 
   const tourSteps = (TOUR_STEPS[roleKey] && (TOUR_STEPS[roleKey][lang] || TOUR_STEPS[roleKey].en)) || TOUR_STEPS.guest.en;
 
@@ -332,6 +407,7 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
           sender: 'bot',
           text: res.reply,
           mode: res.mode || 'built-in',
+          suggestions: Array.isArray(res.suggestions) ? res.suggestions : [],
         },
       ]);
     } catch {
@@ -472,6 +548,25 @@ export default function AIGuideWidget({ user, isOpen, onToggle }) {
                       ) : (
                         <>
                           <div>{renderSimpleBold(msg.text)}</div>
+                          {msg.suggestions?.length > 0 && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {msg.suggestions.map((sid) => {
+                                const lblObj = SUGGESTION_LABELS[sid];
+                                const label = (lblObj && (lblObj[lang] || lblObj.en)) || sid.replace(/_/g, ' ');
+                                return (
+                                  <button
+                                    key={sid}
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => askGuide(label)}
+                                    className="rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition"
+                                  >
+                                    {label} →
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                           <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between gap-2">
                             <span className="text-[10px] font-semibold text-emerald-700">
                               {msg.mode === 'gemini' ? t('aiModeGemini') : t('aiModeBuiltIn')}
