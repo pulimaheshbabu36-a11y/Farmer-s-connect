@@ -219,14 +219,38 @@ export default function AuthSection({ onAuthSuccess }) {
   return (
     <div className="mx-auto w-full max-w-md">
       <div className="rounded-3xl bg-white/95 backdrop-blur-md p-5 sm:p-6 shadow-2xl border border-emerald-200/80 ring-1 ring-white/80 space-y-4">
-        {/* Compact Brand Emblem */}
-        <div className="flex items-center justify-center gap-3 pb-1">
-          <img
-            src="/images/logo.jpg"
-            alt="Farmer's Connect"
-            className="h-12 w-12 rounded-full object-cover border-2 border-emerald-700 shadow-xs bg-white"
-          />
-          <div className="text-lg font-extrabold tracking-tight text-emerald-950">
+        {/* Live Animated Brand Emblem */}
+        <div className="flex flex-col items-center justify-center gap-2 pb-1">
+          <div className="fc-logo-stage">
+            <span className="fc-logo-glow" aria-hidden="true" />
+            <span className="fc-logo-ripple" aria-hidden="true" />
+            <span className="fc-logo-ripple fc-logo-ripple-delay" aria-hidden="true" />
+            <span className="fc-logo-orbit" aria-hidden="true" />
+            <span className="fc-logo-orbit-inner" aria-hidden="true" />
+            <span className="fc-logo-satellites" aria-hidden="true">
+              <span
+                className="fc-logo-dot bg-amber-400 text-amber-400"
+                style={{ top: '-1px', left: '50%', transform: 'translateX(-50%)' }}
+              />
+              <span
+                className="fc-logo-dot bg-emerald-500 text-emerald-500"
+                style={{ bottom: '8px', left: '8px' }}
+              />
+              <span
+                className="fc-logo-dot bg-lime-400 text-lime-400"
+                style={{ bottom: '8px', right: '8px' }}
+              />
+            </span>
+            <div className="fc-logo-core">
+              <img
+                src="/images/logo.jpg"
+                alt="Farmer's Connect"
+                className="h-full w-full object-cover"
+              />
+              <span className="fc-logo-glint" aria-hidden="true" />
+            </div>
+          </div>
+          <div className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-emerald-950 via-emerald-700 to-amber-700 bg-clip-text text-transparent">
             Farmer&apos;s Connect
           </div>
         </div>
