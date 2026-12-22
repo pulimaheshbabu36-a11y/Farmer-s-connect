@@ -48,7 +48,7 @@ export default function FarmingBackdrop() {
         }
         return prev + 1;
       });
-    }, 5000);
+    }, 9000);
 
     return () => clearInterval(timer);
   }, []);
@@ -336,7 +336,7 @@ export default function FarmingBackdrop() {
               return (
                 <div
                   key={pct}
-                  className="absolute bottom-0 origin-bottom transition-transform duration-[2200ms] ease-out"
+                  className="absolute bottom-0 origin-bottom transition-transform duration-[3800ms] ease-out"
                   style={{
                     left: `${pct}%`,
                     transform: `scaleY(${isHarvested ? 0.72 : scaleY})`,

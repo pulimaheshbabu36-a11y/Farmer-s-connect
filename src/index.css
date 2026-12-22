@@ -475,23 +475,23 @@
 }
 
 .fc-plough-unit {
-  animation: fcTractorPlough 4.8s linear forwards;
+  animation: fcTractorPlough 8.6s linear forwards;
 }
 
 .fc-furrow-pass {
-  animation: fcFurrowReveal 4.8s linear forwards;
+  animation: fcFurrowReveal 8.6s linear forwards;
 }
 
 .fc-seeder-pass {
-  animation: fcTractorPlough 4.6s linear forwards;
+  animation: fcTractorPlough 8.4s linear forwards;
 }
 
 .fc-seed-drop {
-  animation: fcSeedDrop 1.2s ease-in infinite;
+  animation: fcSeedDrop 1.7s ease-in infinite;
 }
 
 .fc-drone-fly {
-  animation: fcDroneFly 4.7s linear forwards;
+  animation: fcDroneFly 8.5s linear forwards;
 }
 
 .fc-rotor-spin {
@@ -501,38 +501,38 @@
 }
 
 .fc-spray-shower {
-  animation: fcSprayShower 0.7s ease-out infinite;
+  animation: fcSprayShower 1.05s ease-out infinite;
 }
 
 .fc-yield-bloom {
   transform-origin: bottom center;
-  animation: fcYieldBloom 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fcYieldBloom 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fc-harvest-pop {
-  animation: fcHarvestPop 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fcHarvestPop 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fc-wheel-spin {
   transform-origin: center;
   transform-box: fill-box;
-  animation: fcWheelSpin 1.15s linear infinite;
+  animation: fcWheelSpin 1.8s linear infinite;
 }
 
 .fc-engine-rumble {
-  animation: fcEngineRumble 0.28s ease-in-out infinite;
+  animation: fcEngineRumble 0.34s ease-in-out infinite;
 }
 
 .fc-exhaust-puff {
-  animation: fcExhaustPuff 1.6s ease-out infinite;
+  animation: fcExhaustPuff 2.2s ease-out infinite;
 }
 
 .fc-soil-clod {
-  animation: fcSoilClod 0.75s ease-out infinite;
+  animation: fcSoilClod 1.1s ease-out infinite;
 }
 
 .fc-dust-plume {
-  animation: fcDustPlume 1.3s ease-out infinite;
+  animation: fcDustPlume 1.9s ease-out infinite;
 }
 
 .fc-mist-drift {
