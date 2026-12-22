@@ -455,90 +455,90 @@
 }
 
 .fc-cloud-1 {
-  animation: fcCloudDrift 22s ease-in-out infinite;
+  animation: fcCloudDrift 42s ease-in-out infinite;
 }
 
 .fc-cloud-2 {
-  animation: fcCloudDrift 28s ease-in-out reverse infinite;
+  animation: fcCloudDrift 52s ease-in-out reverse infinite;
 }
 
 .fc-bird-glide {
-  animation: fcBirdGlide 26s linear infinite;
+  animation: fcBirdGlide 45s linear infinite;
 }
 
 .fc-pollen-float {
-  animation: fcPollenFloat 12s ease-in-out infinite;
+  animation: fcPollenFloat 20s ease-in-out infinite;
 }
 
 .fc-leaf-drift {
-  animation: fcLeafDrift 10s ease-in-out infinite;
+  animation: fcLeafDrift 18s ease-in-out infinite;
 }
 
 .fc-plough-unit {
-  animation: fcTractorPlough 8.6s linear forwards;
+  animation: fcTractorPlough 15.5s linear forwards;
 }
 
 .fc-furrow-pass {
-  animation: fcFurrowReveal 8.6s linear forwards;
+  animation: fcFurrowReveal 15.5s linear forwards;
 }
 
 .fc-seeder-pass {
-  animation: fcTractorPlough 8.4s linear forwards;
+  animation: fcTractorPlough 15.2s linear forwards;
 }
 
 .fc-seed-drop {
-  animation: fcSeedDrop 1.7s ease-in infinite;
+  animation: fcSeedDrop 2.8s ease-in infinite;
 }
 
 .fc-drone-fly {
-  animation: fcDroneFly 8.5s linear forwards;
+  animation: fcDroneFly 15.4s linear forwards;
 }
 
 .fc-rotor-spin {
   transform-origin: center;
   transform-box: fill-box;
-  animation: fcRotorSpin 0.14s linear infinite;
+  animation: fcRotorSpin 0.18s linear infinite;
 }
 
 .fc-spray-shower {
-  animation: fcSprayShower 1.05s ease-out infinite;
+  animation: fcSprayShower 1.8s ease-out infinite;
 }
 
 .fc-yield-bloom {
   transform-origin: bottom center;
-  animation: fcYieldBloom 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fcYieldBloom 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fc-harvest-pop {
-  animation: fcHarvestPop 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fcHarvestPop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fc-wheel-spin {
   transform-origin: center;
   transform-box: fill-box;
-  animation: fcWheelSpin 1.8s linear infinite;
+  animation: fcWheelSpin 3.2s linear infinite;
 }
 
 .fc-engine-rumble {
-  animation: fcEngineRumble 0.34s ease-in-out infinite;
+  animation: fcEngineRumble 0.55s ease-in-out infinite;
 }
 
 .fc-exhaust-puff {
-  animation: fcExhaustPuff 2.2s ease-out infinite;
+  animation: fcExhaustPuff 3.5s ease-out infinite;
 }
 
 .fc-soil-clod {
-  animation: fcSoilClod 1.1s ease-out infinite;
+  animation: fcSoilClod 1.8s ease-out infinite;
 }
 
 .fc-dust-plume {
-  animation: fcDustPlume 1.9s ease-out infinite;
+  animation: fcDustPlume 3.2s ease-out infinite;
 }
 
 .fc-mist-drift {
-  animation: fcMistDrift 18s ease-in-out infinite;
+  animation: fcMistDrift 32s ease-in-out infinite;
 }
 
 .fc-stalk-sway {
-  animation: fcStalkSway 4.2s ease-in-out infinite;
+  animation: fcStalkSway 6.5s ease-in-out infinite;
 }
