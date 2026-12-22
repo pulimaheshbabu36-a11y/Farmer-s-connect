@@ -534,8 +534,13 @@ export default function EquipmentMarketplace({ user, location }) {
                     </span>
                   </div>
 
-                  {it.photos?.[0] && (
-                    <img src={it.photos[0]} alt={it.title} className="h-40 w-full rounded-2xl object-cover border border-stone-200" />
+                  {it.photos?.[0] ? (
+                    <img src={it.photos[0]} alt={it.title} className="h-44 w-full rounded-2xl object-cover border border-stone-200" />
+                  ) : (
+                    <div className="h-44 w-full rounded-2xl border border-dashed border-stone-300 bg-gradient-to-br from-stone-50 to-emerald-50/50 flex flex-col items-center justify-center text-stone-400 gap-1.5">
+                      <Tractor className="h-8 w-8 text-emerald-700/40" />
+                      <span className="text-[11px] font-semibold">{catMeta.label}</span>
+                    </div>
                   )}
                   {(it.photos?.length > 1 || it.video_url) && (
                     <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">

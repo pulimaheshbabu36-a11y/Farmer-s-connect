@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Sprout,
   ShieldAlert,
@@ -28,6 +28,11 @@ import {
   Package,
   LayoutGrid,
   ChevronRight,
+  Star,
+  Sparkles,
+  ArrowUpDown,
+  ShieldCheck,
+  MessageCircle,
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
 import { useLanguage } from '../i18n';
@@ -38,6 +43,30 @@ const CATEGORY_ICONS = {
   fertilizers: Sprout,
   pesticides: ShieldAlert,
   insecticides: Bug,
+};
+
+const CATEGORY_CARD_STYLES = {
+  fertilizers: {
+    border: 'border-emerald-200 hover:border-emerald-500',
+    bg: 'bg-gradient-to-br from-emerald-50 via-white to-green-50/70',
+    iconBg: 'bg-emerald-600 text-white',
+    pill: 'bg-emerald-100 text-emerald-800',
+    cta: 'text-emerald-800',
+  },
+  pesticides: {
+    border: 'border-amber-200 hover:border-amber-500',
+    bg: 'bg-gradient-to-br from-amber-50 via-white to-orange-50/70',
+    iconBg: 'bg-amber-600 text-white',
+    pill: 'bg-amber-100 text-amber-900',
+    cta: 'text-amber-800',
+  },
+  insecticides: {
+    border: 'border-sky-200 hover:border-sky-500',
+    bg: 'bg-gradient-to-br from-sky-50 via-white to-indigo-50/70',
+    iconBg: 'bg-sky-600 text-white',
+    pill: 'bg-sky-100 text-sky-900',
+    cta: 'text-sky-800',
+  },
 };
 
 const ORDER_STATUS_META = {
@@ -52,7 +81,7 @@ const ORDER_STATUS_META = {
 const INPUT_CATEGORY_PAGES = ['fertilizers', 'pesticides', 'insecticides'];
 
 function parseFarmerHash() {
-  if (typeof window === 'undefined') return { page: 'hub', shopId: null };
+  if (typeof window === 'undefined') return null;
   const h = window.location.hash || '';
   if (!h.startsWith('#farmer-')) return null;
   const raw = h.slice('#farmer-'.length);
@@ -64,8 +93,15 @@ function parseFarmerHash() {
   return { page: valid.includes(raw) ? raw : 'hub', shopId: null };
 }
 
+function cleanPhoneForWhatsApp(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
 export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpenAiGuide }) {
   const { t } = useLanguage();
+  const favStorageKey = `fc_fav_shops_${user?.id || 'guest'}`;
 
   const [page, setPage] = useState(() => {
     const initial = sessionStorage.getItem('fc_open_farmer_tab');
@@ -77,11 +113,24 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     return fromHash ? fromHash.page : 'hub';
   });
 
+  const [favoriteShopIds, setFavoriteShopIds] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(favStorageKey) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [categoryViewMode, setCategoryViewMode] = useState('products'); // 'products' | 'shops'
-  const [productsCategoryFilter, setProductsCategoryFilter] = useState(''); // used on 'products' page
-  const [shopDetailCatFilter, setShopDetailCatFilter] = useState('all'); // used on 'shop_detail' page
+  const [productsCategoryFilter, setProductsCategoryFilter] = useState('');
+  const [shopDetailCatFilter, setShopDetailCatFilter] = useState('all');
+  const [shopDetailSearch, setShopDetailSearch] = useState('');
   const [search, setSearch] = useState('');
   const [deliveryOnly, setDeliveryOnly] = useState(false);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [savedShopsOnly, setSavedShopsOnly] = useState(false);
+  const [sortBy, setSortBy] = useState('distance'); // 'distance' | 'price_asc' | 'price_desc'
 
   const [location, setLocation] = useState({
     label: user.location_name || 'Mangalagiri, Guntur',
@@ -95,10 +144,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeShopDetail, setActiveShopDetail] = useState(null); // { shop, products }
+  const [activeShopDetail, setActiveShopDetail] = useState(null);
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [requestType, setRequestType] = useState('order'); // 'order' | 'query'
+  const [requestType, setRequestType] = useState('order');
   const [orderQty, setOrderQty] = useState(1);
   const [inquiryMessage, setInquiryMessage] = useState('');
   const [needsDelivery, setNeedsDelivery] = useState(true);
@@ -109,6 +158,19 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     : page === 'products'
     ? productsCategoryFilter
     : '';
+
+  function toggleFavoriteShop(shopId, e) {
+    if (e) e.stopPropagation();
+    setFavoriteShopIds((prev) => {
+      const next = prev.includes(shopId) ? prev.filter((id) => id !== shopId) : [...prev, shopId];
+      try {
+        localStorage.setItem(favStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }
 
   function navigateTo(nextPage, { shopId = null, replaceHash = false } = {}) {
     setPage(nextPage);
@@ -186,6 +248,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    if (page === 'hub') {
+      navigateTo('products');
+    }
     loadAll();
   }
 
@@ -203,6 +268,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
   async function openShopDetails(shopId, { skipPushHash = false } = {}) {
     setShopDetailLoading(true);
     setShopDetailCatFilter('all');
+    setShopDetailSearch('');
     if (!skipPushHash) navigateTo('shop_detail', { shopId });
     else setPage('shop_detail');
     try {
@@ -260,104 +326,102 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     return categoriesSummary.find((c) => c.category === cat) || { available_products: 0, shop_count: 0 };
   }
 
-  function renderLocationHeader() {
-    return (
-      <div className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-extrabold text-stone-900">
-            {t('welcomeWord')}, {user.name} — {t('farmerDashTitle')}
-          </h2>
-          <p className="text-xs text-stone-600 mt-0.5">{t('farmerDashSub')}</p>
-        </div>
+  const displayedProducts = useMemo(() => {
+    const list = inStockOnly ? products.filter((p) => p.is_available === 1 && p.quantity > 0) : [...products];
+    if (sortBy === 'price_asc') return list.sort((a, b) => Number(a.price) - Number(b.price));
+    if (sortBy === 'price_desc') return list.sort((a, b) => Number(b.price) - Number(a.price));
+    return list.sort((a, b) => (a.distance_km ?? 9999) - (b.distance_km ?? 9999));
+  }, [products, inStockOnly, sortBy]);
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-900">
-            <MapPin className="h-3.5 w-3.5 text-emerald-700" />
-            <span>{location.label}</span>
-          </div>
-          <button
-            type="button"
-            onClick={detectGps}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
-          >
-            <Navigation className="h-3.5 w-3.5" />
-            {t('useMyGps')}
-          </button>
-          <select
-            value={location.label}
-            onChange={(e) => {
-              const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
-              if (found) setLocation(found);
-            }}
-            className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700"
-          >
-            <option value={location.label}>{t('changeArea')}</option>
-            {REGIONAL_PRESETS.map((p) => (
-              <option key={p.label} value={p.label}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-    );
-  }
+  const displayedShops = useMemo(() => {
+    return savedShopsOnly ? shops.filter((s) => favoriteShopIds.includes(s.id)) : shops;
+  }, [shops, savedShopsOnly, favoriteShopIds]);
 
-  function renderSubpageNavBar(title, subtitle) {
+  const totalAvailableInputs = useMemo(
+    () => categoriesSummary.reduce((sum, c) => sum + Number(c.available_products || 0), 0),
+    [categoriesSummary]
+  );
+
+  function renderSubpageHeader(title, subtitle, Icon = LayoutGrid) {
     const navItems = [
-      ['hub', 'All Categories', LayoutGrid],
+      ['hub', 'Categories Hub', LayoutGrid],
       ['shops', `Nearby Shops (${shops.length})`, Store],
       ['fertilizers', t('fertilizers'), Sprout],
       ['pesticides', t('pesticides'), ShieldAlert],
       ['insecticides', t('insecticides'), Bug],
       ['products', 'All Agri Inputs', Package],
-      ['equipment', t('equipmentTab'), Tractor],
+      ['equipment', 'Farming Equipment', Tractor],
       ['sell_yield', t('sellYieldTab'), Sprout],
-      ['orders', `${t('myOrdersTab')} (${orders.length})`, ShoppingCart],
+      ['orders', `Orders (${orders.length})`, ShoppingCart],
     ];
     return (
-      <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-3xl bg-white border border-stone-200/90 shadow-sm overflow-hidden">
+        <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 px-5 py-4 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => navigateTo(page === 'shop_detail' ? 'shops' : 'hub')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur px-3 py-2 text-xs font-extrabold text-white transition shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {page === 'shop_detail' ? 'Back to Nearby Shops' : 'Back to Farmer Categories'}
+              {page === 'shop_detail' ? 'Shops' : 'Home'}
             </button>
-            <div>
-              <h3 className="text-base sm:text-lg font-extrabold text-stone-900">{title}</h3>
-              {subtitle && <p className="text-xs text-stone-500">{subtitle}</p>}
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shrink-0 shadow-xs">
+              <Icon className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-extrabold truncate">{title}</h2>
+              {subtitle && <p className="text-[11px] text-emerald-100/90 truncate">{subtitle}</p>}
             </div>
           </div>
-          {page === 'shop_detail' && (
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-emerald-50">
+              <MapPin className="h-3.5 w-3.5 text-amber-300" />
+              <span className="max-w-[150px] truncate">{location.label}</span>
+            </div>
             <button
               type="button"
-              onClick={() => navigateTo('hub')}
-              className="text-xs font-bold text-emerald-700 hover:underline"
+              onClick={detectGps}
+              className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-[11px] font-extrabold text-stone-950 hover:bg-amber-300 transition"
             >
-              All Farmer Categories
+              <Navigation className="h-3 w-3" />
+              GPS
             </button>
-          )}
+            <select
+              value={location.label}
+              onChange={(e) => {
+                const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
+                if (found) setLocation(found);
+              }}
+              className="rounded-xl bg-white/15 border border-white/20 px-2.5 py-1.5 text-[11px] font-bold text-white focus:outline-none [&>option]:text-stone-900"
+            >
+              <option value={location.label}>{t('changeArea')}</option>
+              {REGIONAL_PRESETS.map((p) => (
+                <option key={p.label} value={p.label}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-stone-100">
-          {navItems.map(([id, label, Icon]) => {
+        {/* Clean Single-Row Horizontal Scrollable Page Strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-4 py-2.5 bg-stone-50/80 border-t border-stone-200/70">
+          {navItems.map(([id, label, NavIcon]) => {
             const active = page === id || (page === 'shop_detail' && id === 'shops');
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => navigateTo(id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition ${
                   active
                     ? 'bg-emerald-800 text-white shadow-xs'
-                    : 'bg-stone-50 border border-stone-200 text-stone-700 hover:bg-emerald-50 hover:border-emerald-300'
+                    : 'bg-white border border-stone-200 text-stone-700 hover:border-emerald-400 hover:text-emerald-900'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <NavIcon className="h-3.5 w-3.5" />
                 {label}
               </button>
             );
@@ -367,79 +431,161 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     );
   }
 
-  function renderSearchBar() {
+  function renderFilterToolbar({ showSort = true, showSavedToggle = false } = {}) {
     return (
-      <form onSubmit={handleSearchSubmit} className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            className="w-full rounded-xl border border-stone-300 pl-10 pr-4 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-          />
+      <form
+        onSubmit={handleSearchSubmit}
+        className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              className="w-full rounded-2xl border border-stone-300 bg-stone-50/60 pl-10 pr-4 py-2.5 text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            className="rounded-2xl bg-emerald-700 px-6 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-800 shadow-xs transition"
+          >
+            {t('searchShopsBtn')}
+          </button>
         </div>
-        <label className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-bold text-stone-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={deliveryOnly}
-            onChange={(e) => setDeliveryOnly(e.target.checked)}
-            className="h-4 w-4 accent-emerald-700"
-          />
-          {t('deliveryOnly')}
-        </label>
-        <button
-          type="submit"
-          className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800"
-        >
-          {t('searchShopsBtn')}
-        </button>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDeliveryOnly((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
+                deliveryOnly
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-emerald-400'
+              }`}
+            >
+              <Truck className="h-3.5 w-3.5" />
+              {t('deliveryOnly')}
+            </button>
+
+            {showSort && (
+              <button
+                type="button"
+                onClick={() => setInStockOnly((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
+                  inStockOnly
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-emerald-400'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                In Stock Only
+              </button>
+            )}
+
+            {showSavedToggle && (
+              <button
+                type="button"
+                onClick={() => setSavedShopsOnly((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
+                  savedShopsOnly
+                    ? 'bg-amber-400 text-stone-950 border-amber-500'
+                    : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-400'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${savedShopsOnly ? 'fill-stone-950' : 'text-amber-500'}`} />
+                Saved Shops ({favoriteShopIds.length})
+              </button>
+            )}
+          </div>
+
+          {showSort && (
+            <div className="flex items-center gap-1.5 text-xs">
+              <ArrowUpDown className="h-3.5 w-3.5 text-stone-500" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 focus:outline-none"
+              >
+                <option value="distance">Sort: Nearest First</option>
+                <option value="price_asc">Sort: Lowest Price</option>
+                <option value="price_desc">Sort: Highest Price</option>
+              </select>
+            </div>
+          )}
+        </div>
       </form>
     );
   }
 
   function renderShopCard(shop) {
+    const isFav = favoriteShopIds.includes(shop.id);
     return (
       <div
         key={shop.id}
-        className="rounded-3xl bg-white border border-stone-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col"
+        className="rounded-3xl bg-white border border-stone-200 overflow-hidden shadow-sm hover:shadow-lg hover:border-emerald-300 transition flex flex-col"
       >
-        <div className="flex flex-col sm:flex-row gap-4 p-5 border-b border-stone-100">
+        <div className="relative flex flex-col sm:flex-row gap-4 p-5 border-b border-stone-100 bg-gradient-to-br from-white to-emerald-50/40">
           <img
             src={shop.photos?.[0] || '/images/shop-demo-1.svg'}
             alt={shop.shop_name}
             onError={(e) => {
               e.currentTarget.src = '/images/shop-demo-1.svg';
             }}
-            className="h-28 w-full sm:w-36 rounded-2xl object-cover border border-stone-200 shrink-0"
+            className="h-32 w-full sm:w-40 rounded-2xl object-cover border border-stone-200 shrink-0 shadow-xs"
           />
-          <div className="flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-extrabold text-stone-900">{shop.shop_name}</h3>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
+          <div className="flex-1 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-base font-extrabold text-stone-900">{shop.shop_name}</h3>
+                  {shop.verified === 1 && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                      <ShieldCheck className="h-3 w-3" /> Verified
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  📍 {shop.address}, {shop.city} {shop.pincode ? `- ${shop.pincode}` : ''}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => toggleFavoriteShop(shop.id, e)}
+                title={isFav ? 'Remove from Saved Shops' : 'Save Favorite Shop'}
+                className={`rounded-xl p-2 border transition shrink-0 ${
+                  isFav
+                    ? 'bg-amber-50 border-amber-300 text-amber-600'
+                    : 'bg-white border-stone-200 text-stone-400 hover:text-amber-500'
+                }`}
+              >
+                <Star className={`h-4 w-4 ${isFav ? 'fill-amber-500' : ''}`} />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                 {shop.distance_km !== null ? `${shop.distance_km} km away` : shop.city}
               </span>
-            </div>
-            <p className="text-xs text-stone-600">
-              📍 {shop.address}, {shop.city} {shop.pincode ? `- ${shop.pincode}` : ''}
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                   shop.delivery_available
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-900'
                 }`}
               >
                 <Truck className="h-3 w-3" />
-                {shop.delivery_available ? 'Delivery Available' : 'Shop Pickup Only'}
+                {shop.delivery_available ? 'Delivery Available' : 'Shop Pickup'}
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                   shop.available_count > 0 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                 }`}
               >
-                {shop.available_count > 0 ? `${shop.available_count} Matching Available` : 'Out of Stock — Check Another Shop'}
+                {shop.available_count > 0 ? `${shop.available_count} In Stock` : 'Out of Stock'}
               </span>
             </div>
           </div>
@@ -447,49 +593,53 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
         <div className="p-4 space-y-2 flex-1 bg-stone-50/50">
           <div className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
-            Products at this Shop (Click to verify net weight &amp; details)
+            Available Products (Tap to Verify &amp; Order)
           </div>
           <div className="space-y-2">
-            {shop.matching_products.slice(0, 4).map((p) => {
+            {shop.matching_products.slice(0, 3).map((p) => {
               const inStock = p.is_available === 1 && p.quantity > 0;
               return (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => openProductDetails(p.id)}
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-left hover:border-emerald-500 transition flex items-center justify-between gap-3"
+                  className="w-full rounded-2xl border border-stone-200 bg-white px-3.5 py-2.5 text-left hover:border-emerald-500 hover:shadow-xs transition flex items-center justify-between gap-3"
                 >
-                  <div className="flex items-center gap-2.5">
-                    {p.image_url && (
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {p.image_url ? (
                       <img
                         src={p.image_url}
                         alt={p.name}
-                        className="h-10 w-10 rounded-lg object-cover border border-stone-200 shrink-0"
+                        className="h-11 w-11 rounded-xl object-cover border border-stone-200 shrink-0"
                       />
+                    ) : (
+                      <div className="h-11 w-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                        <Package className="h-5 w-5" />
+                      </div>
                     )}
-                    <div>
-                      <div className="text-xs font-extrabold text-stone-900 flex flex-wrap items-center gap-1.5">
-                        <span>{p.name}</span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-stone-900 flex items-center gap-1.5 truncate">
+                        <span className="truncate">{p.name}</span>
                         {p.product_photos?.length > 1 && (
-                          <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                            {p.product_photos.length} photos
+                          <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+                            {p.product_photos.length}p
                           </span>
                         )}
                         {p.video_url && (
-                          <span className="rounded-full bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 inline-flex items-center gap-0.5">
-                            <Video className="h-2.5 w-2.5" /> Video
+                          <span className="rounded-full bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 inline-flex items-center gap-0.5 shrink-0">
+                            <Video className="h-2.5 w-2.5" />
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-stone-500">
-                        {p.brand} • Net Weight: <strong>{p.net_weight}</strong>
+                      <div className="text-[11px] text-stone-500 truncate">
+                        {p.brand} • <strong>{p.net_weight}</strong>
                       </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-sm font-extrabold text-emerald-800">₹{p.price}</div>
                     <div className={`text-[10px] font-bold ${inStock ? 'text-emerald-700' : 'text-red-600'}`}>
-                      {inStock ? `Available (${p.quantity})` : 'Not Available'}
+                      {inStock ? `Stock: ${p.quantity}` : 'Out of Stock'}
                     </div>
                   </div>
                 </button>
@@ -506,7 +656,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
             >
               <Phone className="h-3.5 w-3.5" />
-              Call {shop.contact_number}
+              Call
             </a>
             {shop.google_maps_url && (
               <a
@@ -516,17 +666,17 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                Google Maps
+                Maps
               </a>
             )}
           </div>
           <button
             type="button"
             onClick={() => openShopDetails(shop.id)}
-            className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-stone-900 hover:bg-amber-300"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300 shadow-xs"
           >
             <Store className="h-3.5 w-3.5" />
-            Open Shop Details ({shop.total_published})
+            Shop Details ({shop.total_published})
           </button>
         </div>
       </div>
@@ -535,266 +685,459 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
   function renderProductCard(p) {
     const inStock = p.is_available === 1 && p.quantity > 0;
+    const CatIcon = CATEGORY_ICONS[p.category] || Package;
     return (
       <div
         key={p.id}
-        className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm flex flex-col justify-between gap-4"
+        className="group rounded-3xl bg-white border border-stone-200 overflow-hidden shadow-sm hover:shadow-lg hover:border-emerald-300 transition flex flex-col justify-between"
       >
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${CATEGORY_META[p.category]?.badgeClass}`}>
+        <div>
+          <div className="relative h-44 bg-gradient-to-br from-stone-100 to-emerald-50/60 overflow-hidden">
+            {p.image_url ? (
+              <img
+                src={p.image_url}
+                alt={p.name}
+                className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+              />
+            ) : (
+              <div className="h-full w-full flex flex-col items-center justify-center text-emerald-700/40 gap-1.5">
+                <CatIcon className="h-10 w-10" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                  {CATEGORY_META[p.category]?.label}
+                </span>
+              </div>
+            )}
+
+            <span
+              className={`absolute top-3 left-3 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur ${CATEGORY_META[p.category]?.badgeClass}`}
+            >
               {CATEGORY_META[p.category]?.label}
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                inStock ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'
+              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                inStock ? 'bg-emerald-700 text-white' : 'bg-red-600 text-white'
               }`}
             >
-              {inStock ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-              {inStock ? `In Stock (${p.quantity})` : 'Not Available'}
+              {inStock ? `In Stock (${p.quantity})` : 'Out of Stock'}
             </span>
+            <div className="absolute bottom-2.5 right-2.5 rounded-xl bg-stone-950/85 backdrop-blur px-3 py-1 text-sm font-extrabold text-amber-300 shadow">
+              ₹{p.price}
+            </div>
           </div>
 
-          {p.image_url && (
-            <img
-              src={p.image_url}
-              alt={p.name}
-              className="h-40 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
-            />
-          )}
+          <div className="p-4 space-y-2.5">
+            {(p.product_photos?.length > 1 || p.video_url) && (
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                {p.product_photos?.length > 1 && (
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-800 inline-flex items-center gap-1">
+                    <ImageIcon className="h-3 w-3" /> {p.product_photos.length} Photos
+                  </span>
+                )}
+                {p.video_url && (
+                  <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-sky-800 inline-flex items-center gap-1">
+                    <Video className="h-3 w-3" /> Demo Video
+                  </span>
+                )}
+              </div>
+            )}
 
-          {(p.product_photos?.length > 1 || p.video_url) && (
-            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-              {p.product_photos?.length > 1 && (
-                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-800 inline-flex items-center gap-1">
-                  <ImageIcon className="h-3 w-3" /> {p.product_photos.length} Photos
-                </span>
-              )}
-              {p.video_url && (
-                <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-sky-800 inline-flex items-center gap-1">
-                  <Video className="h-3 w-3" /> Demo Video
-                </span>
+            <div>
+              <h3 className="text-base font-extrabold text-stone-900 line-clamp-1">{p.name}</h3>
+              <p className="text-xs text-stone-500">Brand: <strong className="text-stone-700">{p.brand}</strong></p>
+            </div>
+
+            <div className="flex items-center justify-between rounded-2xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs">
+              <span className="inline-flex items-center gap-1 font-bold text-stone-700">
+                <Scale className="h-3.5 w-3.5 text-emerald-700" />
+                {p.net_weight}
+              </span>
+              <span className="font-bold text-emerald-800 truncate max-w-[55%]">
+                🏪 {p.shop_name}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-stone-500">
+              <span>{p.distance_km !== null ? `📍 ${p.distance_km} km away` : `📍 ${p.city}`}</span>
+              {p.delivery_available === 1 && (
+                <span className="font-bold text-emerald-700">🚚 Delivery Available</span>
               )}
             </div>
-          )}
-
-          <h3 className="text-base font-extrabold text-stone-900">{p.name}</h3>
-          <p className="text-xs text-stone-500">
-            Brand: <strong>{p.brand}</strong>
-          </p>
-
-          <div className="flex items-center justify-between rounded-2xl bg-stone-50 border border-stone-200 px-3.5 py-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-stone-700">
-              <Scale className="h-4 w-4 text-emerald-700" />
-              Net Weight: <span className="text-stone-900">{p.net_weight}</span>
-            </div>
-            <div className="text-base font-extrabold text-emerald-800">₹{p.price}</div>
-          </div>
-
-          <div className="text-xs text-stone-600 pt-1">
-            🏪 <strong>{p.shop_name}</strong> ({p.distance_km !== null ? `${p.distance_km} km away` : p.city})
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openProductDetails(p.id)}
-          className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"
-        >
-          Verify Details &amp; Contact Shop
-        </button>
+        <div className="px-4 pb-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => openProductDetails(p.id)}
+            className="flex-1 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800 transition"
+          >
+            Verify &amp; Order
+          </button>
+          <button
+            type="button"
+            onClick={() => openShopDetails(p.shop_id)}
+            title="Open Shop Details Page"
+            className="rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+          >
+            <Store className="h-4 w-4 text-emerald-700" />
+          </button>
+        </div>
       </div>
     );
   }
 
   function renderEmptyState() {
     return (
-      <div className="rounded-3xl bg-white border border-stone-200 p-10 text-center space-y-2">
+      <div className="rounded-3xl bg-white border border-stone-200 p-10 text-center space-y-2.5">
         <XCircle className="h-10 w-10 text-amber-500 mx-auto" />
-        <h3 className="font-bold text-stone-900">{t('noMatchingTitle')}</h3>
+        <h3 className="font-extrabold text-stone-900">{t('noMatchingTitle')}</h3>
         <p className="text-sm text-stone-500">{t('noMatchingDesc')}</p>
+        {(search || deliveryOnly || inStockOnly || savedShopsOnly) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setDeliveryOnly(false);
+              setInStockOnly(false);
+              setSavedShopsOnly(false);
+            }}
+            className="mt-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+          >
+            Reset All Filters
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {renderLocationHeader()}
-
-      {/* PAGE 1: FARMER CATEGORIES HUB */}
+      {/* PAGE 1: PREMIUM FARMER CATEGORIES HUB */}
       {page === 'hub' && (
-        <div className="space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-stone-900">
-                1. Shop Details &amp; Agri Input Categories (Select a category to open its dedicated page)
-              </h3>
-              <span className="text-xs text-stone-500">
-                {t('sortedNearest')} <strong>{location.label}</strong>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Nearby Shops & Shop Details Card */}
-              <button
-                type="button"
-                onClick={() => navigateTo('shops')}
-                className="group rounded-3xl border-2 border-emerald-700 bg-gradient-to-br from-emerald-800 to-emerald-950 p-5 text-left text-white shadow-md hover:shadow-lg transition flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-stone-950 uppercase">
-                    Shops &amp; Stock
-                  </span>
-                  <Store className="h-6 w-6 text-amber-300" />
-                </div>
-                <div>
-                  <div className="text-lg font-extrabold flex items-center justify-between">
-                    <span>Nearby Shops &amp; Shop Details</span>
-                    <ChevronRight className="h-5 w-5 opacity-80 group-hover:translate-x-1 transition" />
+        <div className="space-y-7">
+          {/* Rich Hero Banner with GPS, Live Search, Stats & AI Help */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 p-6 sm:p-8 text-white shadow-xl">
+            <div className="relative z-10 space-y-6">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-3 py-1 text-[11px] font-extrabold text-amber-200">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Farmer&apos;s Connect • Complete Farm &amp; Mandi Hub
                   </div>
-                  <p className="text-xs text-emerald-100 mt-1">
-                    Open shop details, photos, GPS distance, phone call, Google Maps &amp; buy products from local shops.
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    {t('welcomeWord')}, {user.name}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-emerald-100/90 max-w-2xl">
+                    Select a dedicated category page below to browse local agri shops, compare fertilizers &amp; crop medicines, buy/sell farming equipment, or sell your harvest directly to merchants.
                   </p>
                 </div>
-                <div className="text-xs font-bold text-amber-300">{shops.length} active shops near {location.label}</div>
-              </button>
 
-              {/* Fertilizers, Pesticides, Insecticides Category Cards */}
-              {Object.entries(CATEGORY_META).map(([key, meta]) => {
-                const Icon = CATEGORY_ICONS[key];
-                const stat = getCategoryCount(key);
-                return (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs font-bold">
+                    <MapPin className="h-3.5 w-3.5 text-amber-300" />
+                    <span>{location.label}</span>
+                  </div>
                   <button
-                    key={key}
                     type="button"
-                    onClick={() => navigateTo(key)}
-                    className="group rounded-3xl border-2 border-stone-200 bg-white p-5 text-left hover:border-emerald-600 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3"
+                    onClick={detectGps}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300 shadow-xs transition"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${meta.badgeClass}`}>
-                        Category Page
-                      </span>
-                      <Icon className="h-6 w-6 text-emerald-700" />
-                    </div>
-                    <div>
-                      <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
-                        <span>{t(key)}</span>
-                        <ChevronRight className="h-5 w-5 text-stone-400 group-hover:text-emerald-700 group-hover:translate-x-1 transition" />
-                      </div>
-                      <p className="text-xs text-stone-600 mt-1">{meta.desc}</p>
-                    </div>
-                    <div className="text-xs font-bold text-emerald-700">
-                      {stat.available_products} available across {stat.shop_count} shops → Open Page
-                    </div>
+                    <Navigation className="h-3.5 w-3.5" />
+                    {t('useMyGps')}
                   </button>
-                );
-              })}
+                  <select
+                    value={location.label}
+                    onChange={(e) => {
+                      const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
+                      if (found) setLocation(found);
+                    }}
+                    className="rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-bold text-white focus:outline-none [&>option]:text-stone-900"
+                  >
+                    <option value={location.label}>{t('changeArea')}</option>
+                    {REGIONAL_PRESETS.map((p) => (
+                      <option key={p.label} value={p.label}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-              {/* All Agri Input Products List Card */}
+              {/* Quick Search Bar Inside Hero */}
+              <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="absolute left-4 top-3.5 h-4 w-4 text-emerald-700" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Quick search Urea, DAP, Roundup, pesticide brand, or shop name..."
+                    className="w-full rounded-2xl bg-white pl-11 pr-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 shadow-md focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-2xl bg-amber-400 px-6 py-3 text-sm font-extrabold text-stone-950 hover:bg-amber-300 shadow-md transition"
+                >
+                  Find Products →
+                </button>
+              </form>
+
+              {/* Quick Live Stats Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('shops')}
+                  className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
+                >
+                  <div className="text-[11px] font-bold text-emerald-200">Nearby Verified Shops</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{shops.length} Shops</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductsCategoryFilter('');
+                    navigateTo('products');
+                  }}
+                  className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
+                >
+                  <div className="text-[11px] font-bold text-emerald-200">Available Agri Inputs</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{totalAvailableInputs} In Stock</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSavedShopsOnly(true);
+                    navigateTo('shops');
+                  }}
+                  className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
+                >
+                  <div className="text-[11px] font-bold text-emerald-200">Saved Favorite Shops</div>
+                  <div className="text-xl font-extrabold text-amber-300 mt-0.5">★ {favoriteShopIds.length} Saved</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('orders')}
+                  className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
+                >
+                  <div className="text-[11px] font-bold text-emerald-200">My Orders &amp; Replies</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{orders.length} Requests</div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* SECTION 1: SYMMETRICAL 4-COLUMN SHOPS & INPUT CATEGORIES */}
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-stone-900">1. Agri Shops &amp; Crop Input Categories</h3>
+                <p className="text-xs text-stone-500">Tap any card to open its dedicated page</p>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setProductsCategoryFilter('');
                   navigateTo('products');
                 }}
-                className="group rounded-3xl border-2 border-stone-200 bg-white p-5 text-left hover:border-emerald-600 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 transition"
+              >
+                <Package className="h-3.5 w-3.5" />
+                Compare All {products.length} Agri Inputs →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Nearby Shops Card */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedShopsOnly(false);
+                  navigateTo('shops');
+                }}
+                className="group rounded-3xl border-2 border-emerald-700 bg-gradient-to-br from-emerald-800 to-emerald-950 p-5 text-left text-white shadow-md hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[10px] font-extrabold text-stone-700 uppercase">
-                    Compare Prices
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
+                    <Store className="h-5 w-5" />
+                  </div>
+                  <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-200 uppercase">
+                    Shop Details
                   </span>
-                  <Package className="h-6 w-6 text-emerald-700" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
-                    <span>{t('allAgriInputs')}</span>
-                    <ChevronRight className="h-5 w-5 text-stone-400 group-hover:text-emerald-700 group-hover:translate-x-1 transition" />
+                  <div className="text-lg font-extrabold flex items-center justify-between">
+                    <span>Nearby Shops</span>
+                    <ChevronRight className="h-5 w-5 text-amber-300 group-hover:translate-x-1 transition" />
                   </div>
-                  <p className="text-xs text-stone-600 mt-1">
-                    Compare Fertilizers, Pesticides &amp; Insecticides side-by-side with photos, videos &amp; net weight.
+                  <p className="text-xs text-emerald-100/90 mt-1">
+                    Open shop details, photos, GPS distance, delivery status &amp; full shop stock.
                   </p>
                 </div>
-                <div className="text-xs font-bold text-emerald-700">{products.length} products listed → Open Page</div>
+                <div className="text-xs font-extrabold text-amber-300">{shops.length} verified shops →</div>
               </button>
+
+              {/* Fertilizers, Pesticides, Insecticides Cards */}
+              {Object.entries(CATEGORY_META).map(([key, meta]) => {
+                const Icon = CATEGORY_ICONS[key];
+                const style = CATEGORY_CARD_STYLES[key];
+                const stat = getCategoryCount(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => navigateTo(key)}
+                    className={`group rounded-3xl border-2 ${style.border} ${style.bg} p-5 text-left shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${style.iconBg} shadow-xs`}>
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${style.pill}`}>
+                        {stat.shop_count} Shops
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
+                        <span>{t(key)}</span>
+                        <ChevronRight className="h-5 w-5 text-stone-400 group-hover:translate-x-1 transition" />
+                      </div>
+                      <p className="text-xs text-stone-600 mt-1 line-clamp-2">{meta.desc}</p>
+                    </div>
+                    <div className={`text-xs font-extrabold ${style.cta}`}>
+                      {stat.available_products} products in stock →
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-base font-extrabold text-stone-900">
-              2. Farming Equipment, Selling Crop Yield &amp; Your Orders
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Farming Equipment & Livestock Card */}
+          {/* SECTION 2: SYMMETRICAL 3-COLUMN EQUIPMENT, YIELD SELLING & ORDERS */}
+          <div className="space-y-3.5">
+            <div>
+              <h3 className="text-lg font-extrabold text-stone-900">2. Farming Equipment, Selling Yield &amp; Your Orders</h3>
+              <p className="text-xs text-stone-500">Machinery, livestock, direct crop selling, and live shop replies</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {/* Equipment & Livestock */}
               <button
                 type="button"
                 onClick={() => navigateTo('equipment')}
-                className="group rounded-3xl border-2 border-amber-300 bg-amber-50/70 p-5 text-left hover:border-amber-500 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3"
+                className="group rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50/60 p-6 text-left hover:border-amber-500 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-stone-950 uppercase">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
+                    <Tractor className="h-6 w-6" />
+                  </div>
+                  <span className="rounded-full bg-amber-200/80 px-3 py-1 text-[10px] font-extrabold text-amber-950 uppercase">
                     1st &amp; 2nd Hand
                   </span>
-                  <Tractor className="h-6 w-6 text-amber-800" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
+                  <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>Products for Farming</span>
                     <ChevronRight className="h-5 w-5 text-amber-800 group-hover:translate-x-1 transition" />
                   </div>
-                  <p className="text-xs text-stone-700 mt-1">
-                    Buy or sell Tractors, Gadgets, Water Pumps, Pipes, Cows, Buffaloes &amp; Bull Carts with photos and videos.
+                  <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                    Buy or sell Tractors, Tractor Gadgets, Water Pumps, Irrigation Pipes, Cows, Buffaloes &amp; Bull Carts with photos and videos.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-amber-900">Open Farming Equipment Page →</div>
+                <div className="text-xs font-extrabold text-amber-900">Open Equipment &amp; Livestock Page →</div>
               </button>
 
-              {/* Sell Crop Yield Card */}
+              {/* Sell Crop Yield */}
               <button
                 type="button"
                 onClick={() => navigateTo('sell_yield')}
-                className="group rounded-3xl border-2 border-emerald-300 bg-emerald-50/70 p-5 text-left hover:border-emerald-600 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3"
+                className="group rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 p-6 text-left hover:border-emerald-600 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[10px] font-extrabold text-white uppercase">
-                    Direct to Buyers
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-xs">
+                    <Sprout className="h-6 w-6" />
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold text-emerald-900 uppercase">
+                    Direct to Merchants
                   </span>
-                  <Sprout className="h-6 w-6 text-emerald-800" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
+                  <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>{t('sellYieldTab')}</span>
                     <ChevronRight className="h-5 w-5 text-emerald-800 group-hover:translate-x-1 transition" />
                   </div>
-                  <p className="text-xs text-stone-700 mt-1">
-                    Sell Rice, Chilli, Tobacco, Groundnut &amp; all Indian crops directly to merchants with sample photos &amp; videos.
+                  <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                    Sell Rice, Chilli, Tobacco, Groundnut &amp; all 13 Indian crop categories directly to buyers with sample photos &amp; videos.
                   </p>
                 </div>
                 <div className="text-xs font-extrabold text-emerald-800">Open Sell Crop Yield Page →</div>
               </button>
 
-              {/* My Orders & Shop Responses Card */}
+              {/* Orders & Assistance */}
               <button
                 type="button"
                 onClick={() => navigateTo('orders')}
-                className="group rounded-3xl border-2 border-sky-200 bg-sky-50/60 p-5 text-left hover:border-sky-500 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3"
+                className="group rounded-3xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50/50 p-6 text-left hover:border-sky-500 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-sky-700 px-2.5 py-0.5 text-[10px] font-extrabold text-white uppercase">
-                    Live Tracking
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-700 text-white shadow-xs">
+                    <ShoppingCart className="h-6 w-6" />
+                  </div>
+                  <span className="rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold text-sky-900 uppercase">
+                    {orders.length} Requests
                   </span>
-                  <ShoppingCart className="h-6 w-6 text-sky-800" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
+                  <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>{t('myOrdersTab')}</span>
                     <ChevronRight className="h-5 w-5 text-sky-800 group-hover:translate-x-1 transition" />
                   </div>
-                  <p className="text-xs text-stone-700 mt-1">
-                    Track orders sent to shops, delivery requests, product doubts, and live shop owner responses.
+                  <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                    Track orders sent to nearby shops, home delivery status, product doubts, and instant shop owner replies.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-sky-900">{orders.length} active requests → Open Page</div>
+                <div className="text-xs font-extrabold text-sky-900">Open Orders &amp; Responses →</div>
               </button>
+            </div>
+          </div>
+
+          {/* SECTION 3: SMART FARMING ADVISORY & QUICK HELP */}
+          <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-100 p-3.5 space-y-1">
+                <div className="text-xs font-extrabold text-emerald-900">✓ Verify Net Weight &amp; MRP</div>
+                <p className="text-[11px] text-stone-600">Compare bag weight (45kg/50kg/1L) &amp; shop photos before placing an order.</p>
+              </div>
+              <div className="rounded-2xl bg-amber-50/70 border border-amber-100 p-3.5 space-y-1">
+                <div className="text-xs font-extrabold text-amber-950">🧪 Check Dosage Before Spray</div>
+                <p className="text-[11px] text-stone-600">Read recommended dosage on every product card or ask the shop owner directly.</p>
+              </div>
+              <div className="rounded-2xl bg-sky-50/70 border border-sky-100 p-3.5 space-y-1">
+                <div className="text-xs font-extrabold text-sky-950">📸 Best Yield Offers</div>
+                <p className="text-[11px] text-stone-600">Add clear crop sample photos &amp; short video to receive faster buyer offers.</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap lg:flex-col gap-2 shrink-0 w-full lg:w-auto">
+              {onOpenAiGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenAiGuide}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-900"
+                >
+                  <Bot className="h-4 w-4 text-amber-300" />
+                  Ask AI Guide (All Languages)
+                </button>
+              )}
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={onOpenFeedback}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-4 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-100"
+                >
+                  <MessageCircleQuestion className="h-4 w-4 text-emerald-700" />
+                  Ask Admin / Help
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -803,14 +1146,18 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 2: DEDICATED NEARBY SHOPS PAGE */}
       {page === 'shops' && (
         <div className="space-y-5">
-          {renderSubpageNavBar('Nearby Agricultural Shops', 'Open any shop to inspect full Shop Details, photos, delivery info & products.')}
-          {renderSearchBar()}
+          {renderSubpageHeader(
+            'Nearby Agricultural Shops',
+            'Explore verified shops, save favorites, check delivery availability, and open full Shop Details.',
+            Store
+          )}
+          {renderFilterToolbar({ showSort: false, showSavedToggle: true })}
           {loading ? (
             <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
-          ) : shops.length === 0 ? (
+          ) : displayedShops.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{shops.map(renderShopCard)}</div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{displayedShops.map(renderShopCard)}</div>
           )}
         </div>
       )}
@@ -818,11 +1165,12 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 3: FULL DEDICATED SHOP DETAILS PAGE */}
       {page === 'shop_detail' && (
         <div className="space-y-5">
-          {renderSubpageNavBar(
+          {renderSubpageHeader(
             activeShopDetail?.shop?.shop_name || 'Shop Details',
             activeShopDetail?.shop
               ? `${activeShopDetail.shop.address}, ${activeShopDetail.shop.city}`
-              : 'Loading shop details...'
+              : 'Loading shop details...',
+            Store
           )}
 
           {shopDetailLoading || !activeShopDetail ? (
@@ -830,160 +1178,157 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           ) : (
             <div className="space-y-6">
               {/* Shop Profile Banner */}
-              <div className="rounded-3xl bg-white border border-stone-200 p-6 shadow-sm space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="rounded-3xl bg-white border border-stone-200 overflow-hidden shadow-sm">
+                <div className="bg-gradient-to-r from-emerald-900 to-teal-800 px-6 py-5 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-2xl font-extrabold text-stone-900">{activeShopDetail.shop.shop_name}</h3>
+                      <h3 className="text-2xl font-extrabold">{activeShopDetail.shop.shop_name}</h3>
                       {activeShopDetail.shop.verified === 1 && (
-                        <span className="rounded-full bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800">
-                          ✓ Verified Shop
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-stone-950">
+                          <ShieldCheck className="h-3.5 w-3.5" /> Verified Shop
                         </span>
                       )}
                       {activeShopDetail.shop.distance_km !== null && (
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
-                          {activeShopDetail.shop.distance_km} km away
+                        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-emerald-100">
+                          📍 {activeShopDetail.shop.distance_km} km away
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-stone-600">
-                      📍 {activeShopDetail.shop.address}, {activeShopDetail.shop.city}
+                    <p className="text-xs text-emerald-100">
+                      {activeShopDetail.shop.address}, {activeShopDetail.shop.city}
                       {activeShopDetail.shop.district ? `, ${activeShopDetail.shop.district}` : ''}
                       {activeShopDetail.shop.pincode ? ` - ${activeShopDetail.shop.pincode}` : ''}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                          activeShopDetail.shop.delivery_available
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}
-                      >
-                        <Truck className="h-3.5 w-3.5" />
-                        {activeShopDetail.shop.delivery_available ? 'Home / Farm Delivery Available' : 'Shop Pickup Only'}
-                      </span>
-                      {activeShopDetail.shop.delivery_notes && (
-                        <span className="text-xs text-stone-600">{activeShopDetail.shop.delivery_notes}</span>
-                      )}
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleFavoriteShop(activeShopDetail.shop.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        favoriteShopIds.includes(activeShopDetail.shop.id)
+                          ? 'bg-amber-400 text-stone-950'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                      }`}
+                    >
+                      <Star className={`h-3.5 w-3.5 ${favoriteShopIds.includes(activeShopDetail.shop.id) ? 'fill-stone-950' : ''}`} />
+                      {favoriteShopIds.includes(activeShopDetail.shop.id) ? 'Saved' : 'Save Shop'}
+                    </button>
                     <a
                       href={`tel:${activeShopDetail.shop.contact_number}`}
                       onClick={() => recordContact(activeShopDetail.shop.id, null, 'call', 'Farmer tapped Call on Shop Details page', false)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-emerald-950 hover:bg-emerald-50"
                     >
-                      <Phone className="h-4 w-4" />
+                      <Phone className="h-3.5 w-3.5" />
                       Call {activeShopDetail.shop.contact_number}
                     </a>
+                    {(activeShopDetail.shop.whatsapp_number || activeShopDetail.shop.contact_number) && (
+                      <a
+                        href={`https://wa.me/${cleanPhoneForWhatsApp(activeShopDetail.shop.whatsapp_number || activeShopDetail.shop.contact_number)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-green-500 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-green-400"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </a>
+                    )}
                     {activeShopDetail.shop.google_maps_url && (
                       <a
                         href={activeShopDetail.shop.google_maps_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
                       >
-                        <ExternalLink className="h-4 w-4" />
-                        Google Maps Directions
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Directions
                       </a>
                     )}
                   </div>
                 </div>
 
-                {activeShopDetail.shop.photos?.length > 0 && (
-                  <div className="flex gap-3 overflow-x-auto pt-2">
-                    {activeShopDetail.shop.photos.map((url, idx) => (
-                      <img
-                        key={idx}
-                        src={url}
-                        alt={`${activeShopDetail.shop.shop_name} photo ${idx + 1}`}
-                        className="h-36 w-56 rounded-2xl object-cover border border-stone-200 shrink-0"
-                      />
-                    ))}
+                <div className="p-6 space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                        activeShopDetail.shop.delivery_available
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : 'bg-amber-100 text-amber-900'
+                      }`}
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      {activeShopDetail.shop.delivery_available ? 'Home / Farm Delivery Available' : 'Shop Pickup Only'}
+                    </span>
+                    {activeShopDetail.shop.delivery_notes && (
+                      <span className="text-xs text-stone-600">{activeShopDetail.shop.delivery_notes}</span>
+                    )}
                   </div>
-                )}
+
+                  {activeShopDetail.shop.photos?.length > 0 && (
+                    <div className="flex gap-3 overflow-x-auto pb-1">
+                      {activeShopDetail.shop.photos.map((url, idx) => (
+                        <img
+                          key={idx}
+                          src={url}
+                          alt={`${activeShopDetail.shop.shop_name} photo ${idx + 1}`}
+                          className="h-36 w-56 rounded-2xl object-cover border border-stone-200 shrink-0"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Shop Products Section */}
               <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <h4 className="text-base font-extrabold text-stone-900">
-                    Products Available at {activeShopDetail.shop.shop_name} ({activeShopDetail.products.length})
+                    Shop Inventory ({activeShopDetail.products.length} products)
                   </h4>
-                  <div className="flex flex-wrap gap-1.5">
-                    {['all', 'fertilizers', 'pesticides', 'insecticides'].map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setShopDetailCatFilter(c)}
-                        className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize border ${
-                          shopDetailCatFilter === c
-                            ? 'bg-emerald-700 text-white border-emerald-700'
-                            : 'bg-stone-50 text-stone-700 border-stone-200'
-                        }`}
-                      >
-                        {c === 'all' ? 'All Categories' : t(c)}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={shopDetailSearch}
+                      onChange={(e) => setShopDetailSearch(e.target.value)}
+                      placeholder="Filter products in this shop..."
+                      className="rounded-xl border border-stone-300 px-3 py-1.5 text-xs focus:border-emerald-600 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {['all', 'fertilizers', 'pesticides', 'insecticides'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setShopDetailCatFilter(c)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize border ${
+                            shopDetailCatFilter === c
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-stone-50 text-stone-700 border-stone-200'
+                          }`}
+                        >
+                          {c === 'all' ? 'All' : t(c)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {activeShopDetail.products
-                    .filter((p) => shopDetailCatFilter === 'all' || p.category === shopDetailCatFilter)
-                    .map((p) => {
-                      const inStock = p.is_available === 1 && p.quantity > 0;
-                      return (
-                        <div
-                          key={p.id}
-                          className="rounded-2xl border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50/40"
-                        >
-                          <div className="flex items-center gap-3">
-                            {p.image_url && (
-                              <img
-                                src={p.image_url}
-                                alt={p.name}
-                                className="h-16 w-16 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
-                              />
-                            )}
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${CATEGORY_META[p.category]?.badgeClass}`}>
-                                  {CATEGORY_META[p.category]?.label}
-                                </span>
-                                {p.product_photos?.length > 1 && (
-                                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                                    {p.product_photos.length} photos
-                                  </span>
-                                )}
-                                {p.video_url && (
-                                  <span className="rounded-full bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 inline-flex items-center gap-0.5">
-                                    <Video className="h-2.5 w-2.5" /> Video
-                                  </span>
-                                )}
-                              </div>
-                              <div className="font-extrabold text-stone-900 text-sm mt-1">{p.name}</div>
-                              <div className="text-xs text-stone-500">
-                                {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                            <span className={`text-xs font-bold ${inStock ? 'text-emerald-700' : 'text-red-600'}`}>
-                              {inStock ? `Available (${p.quantity})` : 'Out of Stock'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openProductDetails(p.id)}
-                              className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
-                            >
-                              Verify &amp; Order
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                    .filter((p) => {
+                      const catOk = shopDetailCatFilter === 'all' || p.category === shopDetailCatFilter;
+                      const q = shopDetailSearch.trim().toLowerCase();
+                      const searchOk = !q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
+                      return catOk && searchOk;
+                    })
+                    .map((p) =>
+                      renderProductCard({
+                        ...p,
+                        shop_id: activeShopDetail.shop.id,
+                        shop_name: activeShopDetail.shop.shop_name,
+                        city: activeShopDetail.shop.city,
+                        distance_km: activeShopDetail.shop.distance_km,
+                        delivery_available: activeShopDetail.shop.delivery_available,
+                      })
+                    )}
                 </div>
               </div>
             </div>
@@ -994,31 +1339,32 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 4: DEDICATED FERTILIZERS / PESTICIDES / INSECTICIDES PAGE */}
       {INPUT_CATEGORY_PAGES.includes(page) && (
         <div className="space-y-5">
-          {renderSubpageNavBar(
-            `${t(page)} — Dedicated Category Page`,
-            CATEGORY_META[page]?.desc
+          {renderSubpageHeader(
+            `${t(page)} Marketplace`,
+            CATEGORY_META[page]?.desc,
+            CATEGORY_ICONS[page] || Sprout
           )}
-          {renderSearchBar()}
+          {renderFilterToolbar({ showSort: categoryViewMode === 'products', showSavedToggle: categoryViewMode === 'shops' })}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex rounded-xl bg-white border border-stone-200 p-1 shadow-xs">
+            <div className="flex rounded-2xl bg-white border border-stone-200 p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => setCategoryViewMode('products')}
-                className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
                   categoryViewMode === 'products' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                📦 {t(page)} Products ({products.length})
+                📦 {t(page)} Products ({displayedProducts.length})
               </button>
               <button
                 type="button"
                 onClick={() => setCategoryViewMode('shops')}
-                className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
                   categoryViewMode === 'shops' ? 'bg-emerald-700 text-white' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                📍 Shops Selling {t(page)} ({shops.length})
+                📍 Shops Selling {t(page)} ({displayedShops.length})
               </button>
             </div>
             <span className="text-xs text-stone-500">
@@ -1029,11 +1375,17 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           {loading ? (
             <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
           ) : categoryViewMode === 'shops' ? (
-            shops.length === 0 ? renderEmptyState() : <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{shops.map(renderShopCard)}</div>
-          ) : products.length === 0 ? (
+            displayedShops.length === 0 ? (
+              renderEmptyState()
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">{displayedShops.map(renderShopCard)}</div>
+            )
+          ) : displayedProducts.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{products.map(renderProductCard)}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {displayedProducts.map(renderProductCard)}
+            </div>
           )}
         </div>
       )}
@@ -1041,8 +1393,12 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 5: ALL AGRI INPUT PRODUCTS PAGE */}
       {page === 'products' && (
         <div className="space-y-5">
-          {renderSubpageNavBar(t('allAgriInputs'), 'Browse & compare fertilizers, pesticides, and insecticides across nearby shops.')}
-          {renderSearchBar()}
+          {renderSubpageHeader(
+            t('allAgriInputs'),
+            'Compare Fertilizers, Pesticides & Insecticides side-by-side across local shops.',
+            Package
+          )}
+          {renderFilterToolbar({ showSort: true })}
 
           <div className="flex flex-wrap gap-2">
             {[
@@ -1055,9 +1411,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 key={catId || 'all'}
                 type="button"
                 onClick={() => setProductsCategoryFilter(catId)}
-                className={`rounded-xl px-4 py-2 text-xs font-bold border ${
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold border transition ${
                   productsCategoryFilter === catId
-                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                     : 'bg-white text-stone-700 border-stone-200 hover:border-emerald-400'
                 }`}
               >
@@ -1068,10 +1424,12 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
           {loading ? (
             <div className="py-12 text-center text-stone-500">{t('findingShops')}</div>
-          ) : products.length === 0 ? (
+          ) : displayedProducts.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{products.map(renderProductCard)}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {displayedProducts.map(renderProductCard)}
+            </div>
           )}
         </div>
       )}
@@ -1079,9 +1437,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 6: FARMING EQUIPMENT, GADGETS, PUMPS, PIPES & LIVESTOCK PAGE */}
       {page === 'equipment' && (
         <div className="space-y-5">
-          {renderSubpageNavBar(
+          {renderSubpageHeader(
             'Products for Farming (1st & 2nd Hand)',
-            'Tractors, tractor gadgets, water pumps, irrigation pipes, cows, buffaloes, bull carts & farming tools.'
+            'Tractors, tractor gadgets, water pumps, irrigation pipes, cows, buffaloes, bull carts & farming tools.',
+            Tractor
           )}
           <EquipmentMarketplace user={user} location={location} />
         </div>
@@ -1090,9 +1449,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 7: SELL CROP YIELD TO MERCHANTS PAGE */}
       {page === 'sell_yield' && (
         <div className="space-y-5">
-          {renderSubpageNavBar(
+          {renderSubpageHeader(
             'Sell Crop Yield Directly to Buyers / Merchants',
-            'List your harvest across all Indian crop categories & varieties with sample photos and video.'
+            'List your harvest across all Indian crop categories & varieties with sample photos and video.',
+            Sprout
           )}
           <FarmerYieldSellPanel user={user} location={location} />
         </div>
@@ -1101,12 +1461,16 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {/* PAGE 8: MY ORDERS & SHOP RESPONSES PAGE */}
       {page === 'orders' && (
         <div className="space-y-5">
-          {renderSubpageNavBar(t('myOrdersTab'), 'Track orders, delivery requests, doubts sent to shops, and live Shop Owner responses.')}
+          {renderSubpageHeader(
+            t('myOrdersTab'),
+            'Track orders, delivery requests, doubts sent to shops, and live Shop Owner responses.',
+            ShoppingCart
+          )}
           <div className="rounded-3xl bg-white border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
                 <ShoppingCart className="h-5 w-5 text-emerald-700" />
-                {t('myOrdersTab')}
+                {t('myOrdersTab')} ({orders.length})
               </h3>
               <div className="flex flex-wrap gap-2">
                 {onOpenAiGuide && (
@@ -1136,7 +1500,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-stone-700">No orders or inquiries sent yet.</p>
                 <p className="text-xs text-stone-500">
-                  Open any product from Nearby Shops or Categories and tap &quot;Place Order / Ask Shop&quot; to get instant alerts when the shop responds.
+                  Open any product from Nearby Shops or Categories and tap &quot;Verify &amp; Order&quot; to get instant alerts when the shop responds.
                 </p>
               </div>
             ) : (
@@ -1218,17 +1582,14 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {selectedProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl overflow-hidden border border-stone-200 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between bg-emerald-800 px-6 py-4 text-white">
+            <div className="flex items-center justify-between bg-gradient-to-r from-emerald-900 to-teal-800 px-6 py-4 text-white">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
                   {CATEGORY_META[selectedProduct.category]?.label} • Verified Product Details
                 </div>
                 <h3 className="text-lg font-extrabold">{selectedProduct.name}</h3>
               </div>
-              <button
-                onClick={() => setSelectedProduct(null)}
-                className="rounded-lg p-1.5 hover:bg-emerald-700"
-              >
+              <button onClick={() => setSelectedProduct(null)} className="rounded-lg p-1.5 hover:bg-white/15">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1247,7 +1608,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <img
                       src={gallery[0]}
                       alt={selectedProduct.name}
-                      className="h-48 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
+                      className="h-52 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
                     />
                   );
                 }
@@ -1291,9 +1652,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   <div className="text-[11px] text-stone-500 font-semibold">Net Weight</div>
                   <div className="text-base font-extrabold text-stone-900">{selectedProduct.net_weight}</div>
                 </div>
-                <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3">
-                  <div className="text-[11px] text-stone-500 font-semibold">Price</div>
-                  <div className="text-base font-extrabold text-emerald-800">₹{selectedProduct.price}</div>
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                  <div className="text-[11px] text-emerald-700 font-semibold">Price</div>
+                  <div className="text-base font-extrabold text-emerald-900">₹{selectedProduct.price}</div>
                 </div>
                 <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3">
                   <div className="text-[11px] text-stone-500 font-semibold">Brand</div>
@@ -1363,20 +1724,31 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                         needsDelivery
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
                   >
-                    <Phone className="h-4 w-4" />
-                    Call Shop Owner ({selectedProduct.contact_number})
+                    <Phone className="h-3.5 w-3.5" />
+                    Call ({selectedProduct.contact_number})
                   </a>
+                  {(selectedProduct.whatsapp_number || selectedProduct.contact_number) && (
+                    <a
+                      href={`https://wa.me/${cleanPhoneForWhatsApp(selectedProduct.whatsapp_number || selectedProduct.contact_number)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-green-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                  )}
                   {selectedProduct.google_maps_url && (
                     <a
                       href={selectedProduct.google_maps_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400 bg-white px-4 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400 bg-white px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-50"
                     >
-                      <ExternalLink className="h-4 w-4" />
-                      Directions on Google Maps
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Google Maps
                     </a>
                   )}
                   <button
@@ -1386,9 +1758,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                       setSelectedProduct(null);
                       openShopDetails(sid);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50"
                   >
-                    <Store className="h-4 w-4 text-emerald-700" />
+                    <Store className="h-3.5 w-3.5 text-emerald-700" />
                     Open Full Shop Page
                   </button>
                 </div>
@@ -1446,7 +1818,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <div className="text-xs font-bold text-stone-800">
                       Quantity:
                       <span className="ml-2 text-emerald-800">
-                        Est. ₹{(Number(selectedProduct.price || 0) * orderQty).toLocaleString('en-IN')}
+                        Est. Total: ₹{(Number(selectedProduct.price || 0) * orderQty).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
