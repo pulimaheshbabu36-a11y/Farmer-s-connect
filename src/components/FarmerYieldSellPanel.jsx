@@ -13,8 +13,9 @@ import {
   Image as ImageIcon,
   MapPin,
 } from 'lucide-react';
-import { apiFetch, REGIONAL_PRESETS, uploadMediaToServer } from '../api';
+import { apiFetch, uploadMediaToServer } from '../api';
 import { CROP_CATEGORIES, YIELD_UNITS, getCropCategoryMeta } from '../cropCatalog';
+import IndiaLocationPicker from './IndiaLocationPicker';
 
 const OFFER_STATUS_META = {
   new: { label: 'New Buyer Offer', cls: 'bg-sky-100 text-sky-800' },
@@ -48,12 +49,31 @@ export default function FarmerYieldSellPanel({ user, location }) {
     description: '',
     photos: [],
     video_url: '',
+    state: location?.state || '',
+    district: location?.district || '',
+    village: location?.village || '',
+    pincode: location?.pincode || '',
     location_name: location?.label || user.location_name || 'Mangalagiri, Guntur',
     latitude: location?.lat || user.latitude || 16.4307,
     longitude: location?.lng || user.longitude || 80.5683,
     contact_number: user.phone || '',
     delivery_available: false,
   });
+
+  useEffect(() => {
+    if (location?.lat && location?.lng) {
+      setForm((prev) => ({
+        ...prev,
+        state: location.state || prev.state,
+        district: location.district || prev.district,
+        village: location.village || prev.village,
+        pincode: location.pincode || prev.pincode,
+        location_name: location.label || prev.location_name,
+        latitude: location.lat,
+        longitude: location.lng,
+      }));
+    }
+  }, [location?.lat, location?.lng, location?.label]);
 
   useEffect(() => {
     loadData();
@@ -423,40 +443,41 @@ export default function FarmerYieldSellPanel({ user, location }) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Contact Phone *</label>
-              <input
-                required
-                value={form.contact_number}
-                onChange={(e) => setForm({ ...form, contact_number: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Village / Market Area *</label>
-              <input
-                required
-                value={form.location_name}
-                onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-stone-700 mb-1">Contact Phone *</label>
+            <input
+              required
+              value={form.contact_number}
+              onChange={(e) => setForm({ ...form, contact_number: e.target.value })}
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+            />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {REGIONAL_PRESETS.slice(0, 4).map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => setForm({ ...form, location_name: p.label, latitude: p.lat, longitude: p.lng })}
-                className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-[10px] font-semibold text-stone-700 hover:border-emerald-400"
-              >
-                <MapPin className="inline h-2.5 w-2.5 mr-0.5 text-emerald-700" />
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <IndiaLocationPicker
+            mode="card"
+            title="Harvest / Pickup Location (State → District → Village)"
+            value={{
+              state: form.state,
+              district: form.district,
+              village: form.village,
+              pincode: form.pincode,
+              label: form.location_name,
+              lat: form.latitude,
+              lng: form.longitude,
+            }}
+            onChange={(loc) =>
+              setForm((prev) => ({
+                ...prev,
+                state: loc.state || '',
+                district: loc.district || '',
+                village: loc.village || '',
+                pincode: loc.pincode || '',
+                location_name: loc.label || prev.location_name,
+                latitude: loc.lat,
+                longitude: loc.lng,
+              }))
+            }
+          />
 
           <textarea
             rows="2"

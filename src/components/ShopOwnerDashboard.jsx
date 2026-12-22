@@ -16,10 +16,11 @@ import {
   Edit3,
   MessageSquare,
 } from 'lucide-react';
-import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer, uploadMediaToServer } from '../api';
+import { apiFetch, CATEGORY_META, uploadImageToServer, uploadMediaToServer } from '../api';
 import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import EquipmentMarketplace from './EquipmentMarketplace';
+import IndiaLocationPicker from './IndiaLocationPicker';
 
 export default function ShopOwnerDashboard({ user, navSignal }) {
   const { t } = useLanguage();
@@ -38,6 +39,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
     contact_number: user.phone || '',
     whatsapp_number: user.phone || '',
     address: '',
+    state: '',
     city: '',
     district: '',
     pincode: '',
@@ -244,21 +246,6 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
     } catch (err) {
       setError(err.message);
     }
-  }
-
-  function detectShopGps() {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setProfileForm((p) => ({
-          ...p,
-          latitude: Number(pos.coords.latitude.toFixed(5)),
-          longitude: Number(pos.coords.longitude.toFixed(5)),
-        }));
-        showToast('Shop GPS coordinates updated!');
-      },
-      () => setError('Could not read GPS location. Select a preset or enter coordinates manually.')
-    );
   }
 
   async function saveShopProfile(e) {
@@ -593,61 +580,52 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
             </div>
           </div>
 
-          {/* Location coordinates */}
-          <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-stone-800">
-                <MapPin className="h-4 w-4 text-emerald-700" />
-                Shop Map Location (Used to show nearby farmers)
-              </div>
-              <button
-                type="button"
-                onClick={detectShopGps}
-                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
-              >
-                📍 Detect My Shop GPS
-              </button>
+          {/* Location coordinates & All-India State/District/Village + GPS */}
+          <IndiaLocationPicker
+            mode="card"
+            title="Shop Location (Live GPS or State → District → Village)"
+            value={{
+              state: profileForm.state,
+              district: profileForm.district,
+              village: profileForm.city,
+              pincode: profileForm.pincode,
+              label: [profileForm.city, profileForm.district].filter(Boolean).join(', '),
+              lat: profileForm.latitude,
+              lng: profileForm.longitude,
+            }}
+            onChange={(loc) => {
+              setProfileForm((p) => ({
+                ...p,
+                state: loc.state || p.state,
+                city: loc.village || p.city,
+                district: loc.district || p.district,
+                pincode: loc.pincode || p.pincode,
+                latitude: loc.lat,
+                longitude: loc.lng,
+              }));
+            }}
+          />
+
+          <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-stone-50 border border-stone-200 p-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-stone-600 mb-1">Latitude</label>
+              <input
+                type="number"
+                step="any"
+                value={profileForm.latitude}
+                onChange={(e) => setProfileForm({ ...profileForm, latitude: Number(e.target.value) })}
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+              />
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">Latitude</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={profileForm.latitude}
-                  onChange={(e) => setProfileForm({ ...profileForm, latitude: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">Longitude</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={profileForm.longitude}
-                  onChange={(e) => setProfileForm({ ...profileForm, longitude: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {REGIONAL_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() =>
-                    setProfileForm({
-                      ...profileForm,
-                      city: p.label.split(',')[0],
-                      latitude: p.lat,
-                      longitude: p.lng,
-                    })
-                  }
-                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-emerald-500"
-                >
-                  Set {p.label}
-                </button>
-              ))}
+            <div>
+              <label className="block text-[11px] font-semibold text-stone-600 mb-1">Longitude</label>
+              <input
+                type="number"
+                step="any"
+                value={profileForm.longitude}
+                onChange={(e) => setProfileForm({ ...profileForm, longitude: Number(e.target.value) })}
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+              />
             </div>
           </div>
 

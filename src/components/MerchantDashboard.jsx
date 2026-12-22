@@ -13,9 +13,11 @@ import {
   Clock,
   ExternalLink,
 } from 'lucide-react';
-import { apiFetch, REGIONAL_PRESETS } from '../api';
+import { apiFetch } from '../api';
 import { CROP_CATEGORIES, getCropCategoryMeta } from '../cropCatalog';
 import EquipmentMarketplace from './EquipmentMarketplace';
+import IndiaLocationPicker from './IndiaLocationPicker';
+import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 
 const OFFER_STATUS_META = {
   new: { label: 'Sent — Waiting Farmer Reply', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
@@ -32,11 +34,7 @@ export default function MerchantDashboard({ user, navSignal }) {
   const [varietyFilter, setVarietyFilter] = useState('');
   const [search, setSearch] = useState('');
   const [availableOnly, setAvailableOnly] = useState(true);
-  const [location, setLocation] = useState({
-    label: user.location_name || 'Guntur Market Yard',
-    lat: user.latitude || 16.3067,
-    lng: user.longitude || 80.4365,
-  });
+  const [location, setLocation] = useState(() => loadActiveLocation(user));
 
   const [yields, setYields] = useState([]);
   const [offers, setOffers] = useState([]);
@@ -85,15 +83,9 @@ export default function MerchantDashboard({ user, navSignal }) {
     }
   }
 
-  function detectGps() {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setLocation({
-        label: 'My Live GPS Location',
-        lat: Number(pos.coords.latitude.toFixed(5)),
-        lng: Number(pos.coords.longitude.toFixed(5)),
-      });
-    });
+  function handleLocationChange(nextLoc) {
+    setLocation(nextLoc);
+    saveActiveLocation(nextLoc, { syncProfile: true });
   }
 
   async function submitOffer(e) {
@@ -136,34 +128,12 @@ export default function MerchantDashboard({ user, navSignal }) {
               Inspect farmer crop yields with sample photos &amp; videos, verify available stock, and send direct buy offers.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-950">
-              <MapPin className="h-3.5 w-3.5 text-amber-700" />
-              <span>{location.label}</span>
-            </div>
-            <button
-              type="button"
-              onClick={detectGps}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
-            >
-              <Navigation className="h-3.5 w-3.5" /> Use GPS
-            </button>
-            <select
-              value={location.label}
-              onChange={(e) => {
-                const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
-                if (found) setLocation(found);
-              }}
-              className="rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700"
-            >
-              <option value={location.label}>Change Area...</option>
-              {REGIONAL_PRESETS.map((p) => (
-                <option key={p.label} value={p.label}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <IndiaLocationPicker
+            mode="bar"
+            value={location}
+            onChange={handleLocationChange}
+            title="Select Market / Buyer Location (All India)"
+          />
         </div>
 
         {/* Navigation Tabs */}

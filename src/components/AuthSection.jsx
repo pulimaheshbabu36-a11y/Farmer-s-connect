@@ -16,12 +16,13 @@ import {
 import { useLanguage } from '../i18n';
 import {
   apiFetch,
-  REGIONAL_PRESETS,
   setToken,
   saveRememberedAccount,
   getRememberedAccount,
   clearRememberedAccount,
 } from '../api';
+import IndiaLocationPicker from './IndiaLocationPicker';
+import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 import {
   formatFirebaseError,
   initFirebaseAuth,
@@ -43,17 +44,24 @@ export default function AuthSection({ onAuthSuccess }) {
   const [rememberMe, setRememberMe] = useState(true);
   const [rememberedAccount, setRememberedAccount] = useState(() => getRememberedAccount());
 
-  const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    password: '',
-    verifyValue: '',
-    newPassword: '',
-    confirmPassword: '',
-    location_name: 'Mangalagiri, Guntur',
-    latitude: 16.4307,
-    longitude: 80.5683,
+  const [form, setForm] = useState(() => {
+    const initialLoc = loadActiveLocation();
+    return {
+      name: '',
+      phone: '',
+      email: '',
+      password: '',
+      verifyValue: '',
+      newPassword: '',
+      confirmPassword: '',
+      state: initialLoc.state || 'Andhra Pradesh',
+      district: initialLoc.district || 'Guntur',
+      village: initialLoc.village || 'Mangalagiri',
+      pincode: initialLoc.pincode || '',
+      location_name: initialLoc.label || 'Mangalagiri, Guntur',
+      latitude: initialLoc.lat || 16.4307,
+      longitude: initialLoc.lng || 80.5683,
+    };
   });
 
   const [error, setError] = useState('');
@@ -80,26 +88,6 @@ export default function AuthSection({ onAuthSuccess }) {
       }));
     }
   }, []);
-
-  function handleDetectLocation() {
-    if (!navigator.geolocation) {
-      setError('GPS not supported. Select an area below.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm((prev) => ({
-          ...prev,
-          latitude: Number(pos.coords.latitude.toFixed(5)),
-          longitude: Number(pos.coords.longitude.toFixed(5)),
-          location_name: 'My Current GPS Location',
-        }));
-      },
-      () => {
-        setError('Could not access GPS. Select an area below.');
-      }
-    );
-  }
 
   function applyRememberedPersistence(user) {
     if (rememberMe && user) {
@@ -612,48 +600,32 @@ export default function AuthSection({ onAuthSuccess }) {
             </div>
 
             {mode === 'register' && (
-              <>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-stone-700">{t('villageTown')}</label>
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
-                    >
-                      📍 {t('useGpsLocation')}
-                    </button>
-                  </div>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
-                      <input
-                        type="text"
-                        value={form.location_name}
-                        onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                        placeholder={t('villageTown')}
-                        className="w-full rounded-xl border border-stone-300 pl-9 pr-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                    <select
-                      aria-label="Area preset"
-                      value={form.location_name}
-                      onChange={(e) => {
-                        const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
-                        if (found) setForm({ ...form, location_name: found.label, latitude: found.lat, longitude: found.lng });
-                      }}
-                      className="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-stone-700 max-w-[130px]"
-                    >
-                      <option value={form.location_name}>{t('changeArea')}</option>
-                      {REGIONAL_PRESETS.map((p) => (
-                        <option key={p.label} value={p.label}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </>
+              <IndiaLocationPicker
+                mode="card"
+                title={t('setLocationCoords')}
+                value={{
+                  state: form.state,
+                  district: form.district,
+                  village: form.village,
+                  pincode: form.pincode,
+                  label: form.location_name,
+                  lat: form.latitude,
+                  lng: form.longitude,
+                }}
+                onChange={(loc) => {
+                  saveActiveLocation(loc);
+                  setForm((prev) => ({
+                    ...prev,
+                    state: loc.state || '',
+                    district: loc.district || '',
+                    village: loc.village || '',
+                    pincode: loc.pincode || '',
+                    location_name: loc.label || prev.location_name,
+                    latitude: loc.lat,
+                    longitude: loc.lng,
+                  }));
+                }}
+              />
             )}
 
             <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 cursor-pointer select-none text-xs font-bold text-stone-700">

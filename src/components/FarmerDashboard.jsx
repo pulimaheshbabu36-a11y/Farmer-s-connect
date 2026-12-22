@@ -34,10 +34,12 @@ import {
   ShieldCheck,
   MessageCircle,
 } from 'lucide-react';
-import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
+import { apiFetch, CATEGORY_META } from '../api';
 import { useLanguage } from '../i18n';
 import FarmerYieldSellPanel from './FarmerYieldSellPanel';
 import EquipmentMarketplace from './EquipmentMarketplace';
+import IndiaLocationPicker from './IndiaLocationPicker';
+import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 
 const CATEGORY_ICONS = {
   fertilizers: Sprout,
@@ -135,11 +137,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
   const [savedShopsOnly, setSavedShopsOnly] = useState(false);
   const [sortBy, setSortBy] = useState('distance'); // 'distance' | 'price_asc' | 'price_desc'
 
-  const [location, setLocation] = useState({
-    label: user.location_name || 'Mangalagiri, Guntur',
-    lat: user.latitude || 16.4307,
-    lng: user.longitude || 80.5683,
-  });
+  const [location, setLocation] = useState(() => loadActiveLocation(user));
 
   const [categoriesSummary, setCategoriesSummary] = useState([]);
   const [shops, setShops] = useState([]);
@@ -257,15 +255,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     loadAll();
   }
 
-  function detectGps() {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setLocation({
-        label: 'My Live GPS Location',
-        lat: Number(pos.coords.latitude.toFixed(5)),
-        lng: Number(pos.coords.longitude.toFixed(5)),
-      });
-    });
+  function handleLocationChange(nextLoc) {
+    setLocation(nextLoc);
+    saveActiveLocation(nextLoc, { syncProfile: true });
   }
 
   async function openShopDetails(shopId, { skipPushHash = false } = {}) {
@@ -378,35 +370,13 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-emerald-50">
-              <MapPin className="h-3.5 w-3.5 text-amber-300" />
-              <span className="max-w-[150px] truncate">{location.label}</span>
-            </div>
-            <button
-              type="button"
-              onClick={detectGps}
-              className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-[11px] font-extrabold text-stone-950 hover:bg-amber-300 transition"
-            >
-              <Navigation className="h-3 w-3" />
-              GPS
-            </button>
-            <select
-              value={location.label}
-              onChange={(e) => {
-                const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
-                if (found) setLocation(found);
-              }}
-              className="rounded-xl bg-white/15 border border-white/20 px-2.5 py-1.5 text-[11px] font-bold text-white focus:outline-none [&>option]:text-stone-900"
-            >
-              <option value={location.label}>{t('changeArea')}</option>
-              {REGIONAL_PRESETS.map((p) => (
-                <option key={p.label} value={p.label}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <IndiaLocationPicker
+            mode="bar"
+            darkHeader
+            value={location}
+            onChange={handleLocationChange}
+            title="Select Your Location (All India)"
+          />
         </div>
 
         {/* Clean Single-Row Horizontal Scrollable Page Strip */}
@@ -835,35 +805,13 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs font-bold">
-                    <MapPin className="h-3.5 w-3.5 text-amber-300" />
-                    <span>{location.label}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={detectGps}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300 shadow-xs transition"
-                  >
-                    <Navigation className="h-3.5 w-3.5" />
-                    {t('useMyGps')}
-                  </button>
-                  <select
-                    value={location.label}
-                    onChange={(e) => {
-                      const found = REGIONAL_PRESETS.find((p) => p.label === e.target.value);
-                      if (found) setLocation(found);
-                    }}
-                    className="rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-bold text-white focus:outline-none [&>option]:text-stone-900"
-                  >
-                    <option value={location.label}>{t('changeArea')}</option>
-                    {REGIONAL_PRESETS.map((p) => (
-                      <option key={p.label} value={p.label}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <IndiaLocationPicker
+                  mode="bar"
+                  darkHeader
+                  value={location}
+                  onChange={handleLocationChange}
+                  title="Select Your Location (All India)"
+                />
               </div>
 
               {/* Quick Search Bar Inside Hero */}

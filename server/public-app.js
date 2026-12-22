@@ -10,6 +10,7 @@ import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
 import { saveImageFromDataUrl, serveStoredPhoto } from './image-store.js';
 import { mountMarketplaceRoutes } from './marketplace-routes.js';
+import { createLocationRouter } from './location-routes.js';
 import {
   bumpAppUpdatedAt,
   createNotification,
@@ -159,6 +160,9 @@ export function createPublicApp({ isServerless = false } = {}) {
 
   // Serve shop/product photos stored in DB (works across Netlify serverless & Neon Postgres)
   app.get('/api/photos/:id', wrap(serveStoredPhoto));
+
+  // All-India State/District/Village & GPS Geocoding APIs
+  app.use('/api/locations', createLocationRouter());
 
   // Private owner-only control API (unlisted in public UI; requires secret code + admin mail/password)
   app.use('/api/private-control', createAdminRouter());

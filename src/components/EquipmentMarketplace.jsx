@@ -13,8 +13,9 @@ import {
   Trash2,
   MapPin,
 } from 'lucide-react';
-import { apiFetch, REGIONAL_PRESETS, uploadMediaToServer } from '../api';
+import { apiFetch, uploadMediaToServer } from '../api';
 import { EQUIPMENT_CATEGORIES, getEquipmentCategoryMeta } from '../cropCatalog';
+import IndiaLocationPicker from './IndiaLocationPicker';
 
 export default function EquipmentMarketplace({ user, location }) {
   const [items, setItems] = useState([]);
@@ -49,12 +50,31 @@ export default function EquipmentMarketplace({ user, location }) {
     description: '',
     photos: [],
     video_url: '',
+    state: location?.state || '',
+    district: location?.district || '',
+    village: location?.village || '',
+    pincode: location?.pincode || '',
     location_name: location?.label || user.location_name || 'Mangalagiri, Guntur',
     latitude: location?.lat || user.latitude || 16.4307,
     longitude: location?.lng || user.longitude || 80.5683,
     contact_number: user.phone || '',
     delivery_available: false,
   });
+
+  useEffect(() => {
+    if (location?.lat && location?.lng) {
+      setForm((prev) => ({
+        ...prev,
+        state: location.state || prev.state,
+        district: location.district || prev.district,
+        village: location.village || prev.village,
+        pincode: location.pincode || prev.pincode,
+        location_name: location.label || prev.location_name,
+        latitude: location.lat,
+        longitude: location.lng,
+      }));
+    }
+  }, [location?.lat, location?.lng, location?.label]);
 
   useEffect(() => {
     loadAll();
@@ -406,16 +426,33 @@ export default function EquipmentMarketplace({ user, location }) {
                 className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Location *</label>
-              <input
-                required
-                value={form.location_name}
-                onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
-              />
-            </div>
           </div>
+
+          <IndiaLocationPicker
+            mode="card"
+            title="Item Location (Live GPS or State → District → Village)"
+            value={{
+              state: form.state,
+              district: form.district,
+              village: form.village,
+              pincode: form.pincode,
+              label: form.location_name,
+              lat: form.latitude,
+              lng: form.longitude,
+            }}
+            onChange={(loc) =>
+              setForm((prev) => ({
+                ...prev,
+                state: loc.state || '',
+                district: loc.district || '',
+                village: loc.village || '',
+                pincode: loc.pincode || '',
+                location_name: loc.label || prev.location_name,
+                latitude: loc.lat,
+                longitude: loc.lng,
+              }))
+            }
+          />
 
           <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-3">
             <div className="flex flex-wrap gap-3 items-center">
