@@ -176,6 +176,14 @@
   .fc-soil-clod,
   .fc-dust-plume,
   .fc-furrow-reveal,
+  .fc-furrow-pass,
+  .fc-seeder-pass,
+  .fc-seed-drop,
+  .fc-drone-fly,
+  .fc-rotor-spin,
+  .fc-spray-shower,
+  .fc-yield-bloom,
+  .fc-harvest-pop,
   .fc-mist-drift,
   .fc-stalk-sway {
     animation: none;
@@ -267,16 +275,91 @@
   0%,
   12% {
     clip-path: inset(0 100% 0 0);
-    opacity: 0.96;
   }
-  92% {
-    clip-path: inset(0 0% 0 0);
-    opacity: 0.96;
-  }
-  97%,
+  92%,
   100% {
     clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes fcSeedDrop {
+  0% {
+    transform: translateY(-28px) scale(0.7);
     opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  85% {
+    transform: translateY(6px) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(10px) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes fcDroneFly {
+  0% {
+    left: -16%;
+    transform: translateY(2px);
+  }
+  25% {
+    transform: translateY(-6px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+  75% {
+    transform: translateY(-5px);
+  }
+  100% {
+    left: 106%;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fcRotorSpin {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.25);
+  }
+}
+
+@keyframes fcSprayShower {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(34px) scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes fcYieldBloom {
+  0% {
+    transform: scale(0.2) translateY(6px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fcHarvestPop {
+  0% {
+    transform: translateY(16px) scale(0.88);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
   }
 }
 
@@ -392,11 +475,42 @@
 }
 
 .fc-plough-unit {
-  animation: fcTractorPlough 28s linear infinite;
+  animation: fcTractorPlough 4.8s linear forwards;
 }
 
-.fc-furrow-reveal {
-  animation: fcFurrowReveal 28s linear infinite;
+.fc-furrow-pass {
+  animation: fcFurrowReveal 4.8s linear forwards;
+}
+
+.fc-seeder-pass {
+  animation: fcTractorPlough 4.6s linear forwards;
+}
+
+.fc-seed-drop {
+  animation: fcSeedDrop 1.2s ease-in infinite;
+}
+
+.fc-drone-fly {
+  animation: fcDroneFly 4.7s linear forwards;
+}
+
+.fc-rotor-spin {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: fcRotorSpin 0.14s linear infinite;
+}
+
+.fc-spray-shower {
+  animation: fcSprayShower 0.7s ease-out infinite;
+}
+
+.fc-yield-bloom {
+  transform-origin: bottom center;
+  animation: fcYieldBloom 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fc-harvest-pop {
+  animation: fcHarvestPop 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fc-wheel-spin {
