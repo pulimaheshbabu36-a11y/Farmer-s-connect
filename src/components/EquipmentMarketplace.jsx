@@ -89,18 +89,27 @@ export default function EquipmentMarketplace({ user, location }) {
   }
 
   async function handlePhotoUpload(e) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
     setUploadingPhoto(true);
+    setError('');
     try {
-      const res = await uploadMediaToServer(file);
-      setForm((p) => ({ ...p, photos: [...p.photos, res.url] }));
+      const uploaded = [];
+      for (const file of files.slice(0, 6)) {
+        const res = await uploadMediaToServer(file);
+        uploaded.push(res.url);
+      }
+      setForm((p) => ({ ...p, photos: [...p.photos, ...uploaded].slice(0, 6) }));
     } catch (err) {
       setError(err.message);
     } finally {
       setUploadingPhoto(false);
     }
+  }
+
+  function handleRemovePhoto(idx) {
+    setForm((p) => ({ ...p, photos: p.photos.filter((_, i) => i !== idx) }));
   }
 
   async function handleVideoUpload(e) {
@@ -408,26 +417,77 @@ export default function EquipmentMarketplace({ user, location }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 items-center">
-            <label className="cursor-pointer rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 inline-flex items-center gap-1">
-              <ImageIcon className="h-3.5 w-3.5" />
-              {uploadingPhoto ? 'Uploading...' : `Upload Photo (${form.photos.length})`}
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-            </label>
-            <label className="cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 inline-flex items-center gap-1">
-              <Video className="h-3.5 w-3.5" />
-              {uploadingVideo ? 'Uploading...' : 'Upload Sample Video (<=3 MB)'}
-              <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={handleVideoUpload} />
-            </label>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
-              <input
-                type="checkbox"
-                checked={form.negotiable}
-                onChange={(e) => setForm({ ...form, negotiable: e.target.checked })}
-                className="h-4 w-4 accent-emerald-700"
-              />
-              Price Negotiable
-            </label>
+          <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-3">
+            <div className="flex flex-wrap gap-3 items-center">
+              <label className="cursor-pointer rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 inline-flex items-center gap-1">
+                <ImageIcon className="h-3.5 w-3.5" />
+                {uploadingPhoto ? 'Uploading...' : `Upload Photos (${form.photos.length}/6)`}
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoUpload} />
+              </label>
+              <label className="cursor-pointer rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-50 inline-flex items-center gap-1">
+                <Video className="h-3.5 w-3.5" />
+                {uploadingVideo ? 'Uploading...' : 'Upload Sample Video (<=3 MB)'}
+                <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={handleVideoUpload} />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={form.negotiable}
+                  onChange={(e) => setForm({ ...form, negotiable: e.target.checked })}
+                  className="h-4 w-4 accent-emerald-700"
+                />
+                Price Negotiable
+              </label>
+            </div>
+
+            {form.photos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {form.photos.map((url, idx) => (
+                  <div key={`${url}-${idx}`} className="relative inline-block">
+                    <img
+                      src={url}
+                      alt={`Product preview ${idx + 1}`}
+                      className="h-16 w-16 rounded-xl object-cover border border-stone-300 bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto(idx)}
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex gap-2 items-center">
+                <input
+                  type="text"
+                  value={form.video_url}
+                  onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+                  placeholder="Or paste equipment / livestock demo video link (YouTube / Drive / MP4)"
+                  className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs"
+                />
+                {form.video_url && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, video_url: '' }))}
+                    className="rounded-lg bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-200"
+                  >
+                    Remove Video
+                  </button>
+                )}
+              </div>
+              {form.video_url && form.video_url.startsWith('/api/') && (
+                <video
+                  src={form.video_url}
+                  controls
+                  className="w-full max-h-44 rounded-xl bg-black border border-stone-300"
+                />
+              )}
+            </div>
           </div>
 
           <textarea
@@ -476,6 +536,20 @@ export default function EquipmentMarketplace({ user, location }) {
 
                   {it.photos?.[0] && (
                     <img src={it.photos[0]} alt={it.title} className="h-40 w-full rounded-2xl object-cover border border-stone-200" />
+                  )}
+                  {(it.photos?.length > 1 || it.video_url) && (
+                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                      {it.photos?.length > 1 && (
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-800 inline-flex items-center gap-1">
+                          <ImageIcon className="h-3 w-3" /> {it.photos.length} Photos
+                        </span>
+                      )}
+                      {it.video_url && (
+                        <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-sky-800 inline-flex items-center gap-1">
+                          <Video className="h-3 w-3" /> Video Sample
+                        </span>
+                      )}
+                    </div>
                   )}
 
                   <h4 className="text-sm font-extrabold text-stone-900">{it.title}</h4>
@@ -610,8 +684,20 @@ export default function EquipmentMarketplace({ user, location }) {
                   ))}
                 </div>
               )}
-              {selectedItem.video_url && selectedItem.video_url.startsWith('/api/') && (
-                <video src={selectedItem.video_url} controls className="w-full max-h-56 rounded-2xl bg-black" />
+              {selectedItem.video_url && (
+                selectedItem.video_url.startsWith('/api/') || /\.(mp4|webm|mov)(\?|$)/i.test(selectedItem.video_url) ? (
+                  <video src={selectedItem.video_url} controls className="w-full max-h-56 rounded-2xl bg-black border border-stone-200" />
+                ) : (
+                  <a
+                    href={selectedItem.video_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                  >
+                    <Video className="h-4 w-4 text-sky-700" />
+                    Watch Product Demo Video
+                  </a>
+                )
               )}
               <div className="text-sm font-extrabold text-emerald-800">
                 Price: ₹{Number(selectedItem.price).toLocaleString('en-IN')} • Seller: {selectedItem.seller_name} ({selectedItem.contact_number})

@@ -23,6 +23,32 @@ const rootDir = path.resolve(currentDir, '..');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+function parseJsonArray(val) {
+  try {
+    const parsed = JSON.parse(val || '[]');
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatProductRow(r) {
+  if (!r) return r;
+  const rawPhotos = parseJsonArray(r.product_photos_json !== undefined ? r.product_photos_json : r.photos_json);
+  const productPhotos = rawPhotos.length > 0 ? rawPhotos : r.image_url ? [r.image_url] : [];
+  const primaryImage = r.image_url || productPhotos[0] || null;
+  const formatted = {
+    ...r,
+    image_url: primaryImage,
+    product_photos: productPhotos,
+    video_url: r.video_url || null,
+  };
+  if (r.shop_photos_json !== undefined) {
+    formatted.photos = parseJsonArray(r.shop_photos_json);
+  }
+  return formatted;
+}
+
 function haversineKm(lat1, lon1, lat2, lon2) {
   if ([lat1, lon1, lat2, lon2].some((v) => typeof v !== 'number' || Number.isNaN(v))) {
     return null;
@@ -561,7 +587,7 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       res.json({
         shop: { ...shop, photos: JSON.parse(shop.photos_json || '[]') },
-        products,
+        products: products.map(formatProductRow),
         inquiries,
       });
     })
@@ -665,7 +691,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (!shop) {
         return res.status(400).json({ error: 'Please complete your shop profile before adding products.' });
       }
-      const { barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_published } = req.body || {};
+      const { barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, photos, video_url, is_published } = req.body || {};
       if (!name || !brand || !['fertilizers', 'pesticides', 'insecticides'].includes(category) || !net_weight) {
         return res.status(400).json({ error: 'Product name, brand, category, and net weight are required.' });
       }
@@ -677,12 +703,19 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const now = new Date().toISOString();
       const cleanBarcode = barcode ? String(barcode).trim() : null;
-      const cleanImageUrl = image_url ? String(image_url).trim() : null;
+      const cleanPhotos = Array.isArray(photos)
+        ? photos.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 6)
+        : [];
+      const cleanImageUrl = image_url ? String(image_url).trim() : cleanPhotos[0] || null;
+      if (cleanImageUrl && !cleanPhotos.includes(cleanImageUrl)) {
+        cleanPhotos.unshift(cleanImageUrl);
+      }
+      const cleanVideoUrl = video_url ? String(video_url).trim() : null;
       const isAvail = numQty > 0 ? 1 : 0;
 
       const productId = await dbInsert(
-        `INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_available, is_published, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO products (shop_id, barcode, name, brand, category, net_weight, price, quantity, description, dosage, image_url, photos_json, video_url, is_available, is_published, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           shop.id,
           cleanBarcode,
@@ -695,6 +728,8 @@ export function createPublicApp({ isServerless = false } = {}) {
           description ? String(description).trim() : '',
           dosage ? String(dosage).trim() : '',
           cleanImageUrl,
+          JSON.stringify(cleanPhotos.slice(0, 6)),
+          cleanVideoUrl,
           isAvail,
           is_published ? 1 : 0,
           now,
@@ -722,7 +757,7 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const product = await dbGet(`SELECT * FROM products WHERE id = ?`, [productId]);
       await logActivity('shop_owner', req.user.name, 'product_added', `Added ${product.name} (${product.category}) to ${shop.shop_name}`);
-      res.status(201).json({ product });
+      res.status(201).json({ product: formatProductRow(product) });
     })
   );
 
@@ -737,17 +772,38 @@ export function createPublicApp({ isServerless = false } = {}) {
       const existing = await dbGet(`SELECT * FROM products WHERE id = ? AND shop_id = ?`, [Number(req.params.id), shop.id]);
       if (!existing) return res.status(404).json({ error: 'Product not found.' });
 
-      const { name, brand, category, net_weight, price, quantity, description, dosage, image_url, is_available, is_published } = req.body || {};
+      const { name, brand, category, net_weight, price, quantity, description, dosage, image_url, photos, video_url, is_available, is_published } = req.body || {};
       const nextQty = quantity !== undefined ? Math.max(0, Math.floor(Number(quantity))) : existing.quantity;
       const nextAvail = is_available !== undefined ? (is_available ? 1 : 0) : (nextQty > 0 ? 1 : 0);
       const nextPub = is_published !== undefined ? (is_published ? 1 : 0) : existing.is_published;
       const nextCat = category && ['fertilizers', 'pesticides', 'insecticides'].includes(category) ? category : existing.category;
       const nextPrice = price !== undefined && Number(price) > 0 ? Number(price) : existing.price;
-      const nextImage = image_url !== undefined ? (image_url ? String(image_url).trim() : null) : existing.image_url;
+
+      const existingPhotos = parseJsonArray(existing.photos_json);
+      let nextPhotos = existingPhotos;
+      let nextImage = existing.image_url;
+      if (photos !== undefined) {
+        nextPhotos = Array.isArray(photos)
+          ? photos.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 6)
+          : [];
+        nextImage = image_url !== undefined ? (image_url ? String(image_url).trim() : nextPhotos[0] || null) : nextPhotos[0] || null;
+        if (nextImage && !nextPhotos.includes(nextImage)) {
+          nextPhotos = [nextImage, ...nextPhotos].slice(0, 6);
+        }
+      } else if (image_url !== undefined) {
+        nextImage = image_url ? String(image_url).trim() : null;
+        if (nextImage) {
+          nextPhotos = [nextImage, ...existingPhotos.filter((u) => u !== nextImage && u !== existing.image_url)].slice(0, 6);
+        } else {
+          nextPhotos = existingPhotos.filter((u) => u !== existing.image_url);
+          nextImage = nextPhotos[0] || null;
+        }
+      }
+      const nextVideo = video_url !== undefined ? (video_url ? String(video_url).trim() : null) : existing.video_url;
 
       await dbRun(
         `UPDATE products
-         SET name = ?, brand = ?, category = ?, net_weight = ?, price = ?, quantity = ?, description = ?, dosage = ?, image_url = ?, is_available = ?, is_published = ?, updated_at = ?
+         SET name = ?, brand = ?, category = ?, net_weight = ?, price = ?, quantity = ?, description = ?, dosage = ?, image_url = ?, photos_json = ?, video_url = ?, is_available = ?, is_published = ?, updated_at = ?
          WHERE id = ?`,
         [
           name ? String(name).trim() : existing.name,
@@ -759,6 +815,8 @@ export function createPublicApp({ isServerless = false } = {}) {
           description !== undefined ? String(description || '').trim() : existing.description,
           dosage !== undefined ? String(dosage || '').trim() : existing.dosage,
           nextImage,
+          JSON.stringify(nextPhotos),
+          nextVideo,
           nextAvail,
           nextPub,
           new Date().toISOString(),
@@ -768,7 +826,7 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const updated = await dbGet(`SELECT * FROM products WHERE id = ?`, [existing.id]);
       await bumpAppUpdatedAt();
-      res.json({ product: updated });
+      res.json({ product: formatProductRow(updated) });
     })
   );
 
@@ -936,8 +994,9 @@ export function createPublicApp({ isServerless = false } = {}) {
       const lng = req.query.lng ? Number(req.query.lng) : req.user.longitude;
 
       let sql = `
-        SELECT p.*, s.shop_name, s.contact_number, s.whatsapp_number, s.address, s.city, s.district, s.pincode,
-               s.latitude AS shop_lat, s.longitude AS shop_lng, s.google_maps_url, s.delivery_available, s.delivery_notes, s.photos_json, s.verified
+        SELECT p.*, p.photos_json AS product_photos_json,
+               s.shop_name, s.contact_number, s.whatsapp_number, s.address, s.city, s.district, s.pincode,
+               s.latitude AS shop_lat, s.longitude AS shop_lng, s.google_maps_url, s.delivery_available, s.delivery_notes, s.photos_json AS shop_photos_json, s.verified
         FROM products p
         JOIN shops s ON s.id = p.shop_id
         JOIN users u ON u.id = s.owner_id
@@ -962,8 +1021,7 @@ export function createPublicApp({ isServerless = false } = {}) {
           );
         })
         .map((r) => ({
-          ...r,
-          photos: JSON.parse(r.photos_json || '[]'),
+          ...formatProductRow(r),
           distance_km: haversineKm(lat, lng, Number(r.shop_lat), Number(r.shop_lng)),
         }))
         .sort((a, b) => (a.distance_km ?? 9999) - (b.distance_km ?? 9999));
@@ -980,8 +1038,9 @@ export function createPublicApp({ isServerless = false } = {}) {
       const lat = req.query.lat ? Number(req.query.lat) : req.user.latitude;
       const lng = req.query.lng ? Number(req.query.lng) : req.user.longitude;
       const row = await dbGet(
-        `SELECT p.*, s.shop_name, s.contact_number, s.whatsapp_number, s.address, s.city, s.district, s.pincode,
-                s.latitude AS shop_lat, s.longitude AS shop_lng, s.google_maps_url, s.delivery_available, s.delivery_notes, s.photos_json, s.verified
+        `SELECT p.*, p.photos_json AS product_photos_json,
+                s.shop_name, s.contact_number, s.whatsapp_number, s.address, s.city, s.district, s.pincode,
+                s.latitude AS shop_lat, s.longitude AS shop_lng, s.google_maps_url, s.delivery_available, s.delivery_notes, s.photos_json AS shop_photos_json, s.verified
          FROM products p
          JOIN shops s ON s.id = p.shop_id
          JOIN users u ON u.id = s.owner_id
@@ -992,8 +1051,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (!row) return res.status(404).json({ error: 'Product not found or currently unavailable.' });
       res.json({
         product: {
-          ...row,
-          photos: JSON.parse(row.photos_json || '[]'),
+          ...formatProductRow(row),
           distance_km: haversineKm(lat, lng, Number(row.shop_lat), Number(row.shop_lng)),
         },
       });
@@ -1024,7 +1082,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       const byShop = new Map();
       for (const p of publishedProducts) {
         if (!byShop.has(p.shop_id)) byShop.set(p.shop_id, []);
-        byShop.get(p.shop_id).push(p);
+        byShop.get(p.shop_id).push(formatProductRow(p));
       }
 
       const results = shops
@@ -1085,7 +1143,7 @@ export function createPublicApp({ isServerless = false } = {}) {
           photos: JSON.parse(shop.photos_json || '[]'),
           distance_km: haversineKm(lat, lng, Number(shop.latitude), Number(shop.longitude)),
         },
-        products,
+        products: products.map(formatProductRow),
       });
     })
   );

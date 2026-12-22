@@ -21,6 +21,8 @@ import {
   Minus,
   Bot,
   Clock,
+  Video,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { apiFetch, CATEGORY_META, REGIONAL_PRESETS } from '../api';
 import { useLanguage } from '../i18n';
@@ -566,7 +568,19 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                               />
                             )}
                             <div>
-                              <div className="text-xs font-extrabold text-stone-900">{p.name}</div>
+                              <div className="text-xs font-extrabold text-stone-900 flex flex-wrap items-center gap-1.5">
+                                <span>{p.name}</span>
+                                {p.product_photos?.length > 1 && (
+                                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                    {p.product_photos.length} photos
+                                  </span>
+                                )}
+                                {p.video_url && (
+                                  <span className="rounded-full bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 inline-flex items-center gap-0.5">
+                                    <Video className="h-2.5 w-2.5" /> Video
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-stone-500">
                                 {p.brand} • Net Weight: <strong>{p.net_weight}</strong>
                               </div>
@@ -662,6 +676,21 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     />
                   )}
 
+                  {(p.product_photos?.length > 1 || p.video_url) && (
+                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                      {p.product_photos?.length > 1 && (
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-800 inline-flex items-center gap-1">
+                          <ImageIcon className="h-3 w-3" /> {p.product_photos.length} Photos
+                        </span>
+                      )}
+                      {p.video_url && (
+                        <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-sky-800 inline-flex items-center gap-1">
+                          <Video className="h-3 w-3" /> Demo Video
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <h3 className="text-base font-extrabold text-stone-900">{p.name}</h3>
                   <p className="text-xs text-stone-500">Brand: <strong>{p.brand}</strong></p>
 
@@ -711,12 +740,56 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
-              {selectedProduct.image_url && (
-                <img
-                  src={selectedProduct.image_url}
-                  alt={selectedProduct.name}
-                  className="h-48 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
-                />
+              {(() => {
+                const gallery =
+                  selectedProduct.product_photos?.length > 0
+                    ? selectedProduct.product_photos
+                    : selectedProduct.image_url
+                    ? [selectedProduct.image_url]
+                    : [];
+                if (gallery.length === 0) return null;
+                if (gallery.length === 1) {
+                  return (
+                    <img
+                      src={gallery[0]}
+                      alt={selectedProduct.name}
+                      className="h-48 w-full rounded-2xl object-cover border border-stone-200 bg-stone-50"
+                    />
+                  );
+                }
+                return (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {gallery.map((url, idx) => (
+                      <img
+                        key={`${url}-${idx}`}
+                        src={url}
+                        alt={`${selectedProduct.name} ${idx + 1}`}
+                        className="h-44 w-56 shrink-0 rounded-2xl object-cover border border-stone-200 bg-stone-50"
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {selectedProduct.video_url && (
+                selectedProduct.video_url.startsWith('/api/') ||
+                /\.(mp4|webm|mov)(\?|$)/i.test(selectedProduct.video_url) ? (
+                  <video
+                    src={selectedProduct.video_url}
+                    controls
+                    className="w-full max-h-56 rounded-2xl bg-black border border-stone-200"
+                  />
+                ) : (
+                  <a
+                    href={selectedProduct.video_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                  >
+                    <Video className="h-4 w-4 text-sky-700" />
+                    Watch Product Demo Video
+                  </a>
+                )
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

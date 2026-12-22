@@ -199,6 +199,8 @@ async function initializeSchemaAndSeed() {
       description TEXT,
       dosage TEXT,
       image_url TEXT,
+      photos_json TEXT NOT NULL DEFAULT '[]',
+      video_url TEXT,
       is_available INTEGER NOT NULL DEFAULT 1,
       is_published INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -365,6 +367,8 @@ async function initializeSchemaAndSeed() {
   if (backend.type === 'pg') {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+    await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS photos_json TEXT NOT NULL DEFAULT '[]';`);
+    await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS video_url TEXT;`);
     await rawExec(`ALTER TABLE barcode_catalog ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS requested_quantity INTEGER NOT NULL DEFAULT 1;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS owner_reply TEXT;`);
@@ -434,6 +438,12 @@ async function initializeSchemaAndSeed() {
     const prodCols = await rawAll(`PRAGMA table_info(products)`);
     if (!prodCols.some((c) => c.name === 'image_url')) {
       await rawExec(`ALTER TABLE products ADD COLUMN image_url TEXT;`);
+    }
+    if (!prodCols.some((c) => c.name === 'photos_json')) {
+      await rawExec(`ALTER TABLE products ADD COLUMN photos_json TEXT NOT NULL DEFAULT '[]';`);
+    }
+    if (!prodCols.some((c) => c.name === 'video_url')) {
+      await rawExec(`ALTER TABLE products ADD COLUMN video_url TEXT;`);
     }
     const catCols = await rawAll(`PRAGMA table_info(barcode_catalog)`);
     if (!catCols.some((c) => c.name === 'image_url')) {

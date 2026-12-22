@@ -12,10 +12,11 @@ import {
   Send,
   PackageCheck,
   Image as ImageIcon,
+  Video,
   Edit3,
   MessageSquare,
 } from 'lucide-react';
-import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer } from '../api';
+import { apiFetch, CATEGORY_META, REGIONAL_PRESETS, uploadImageToServer, uploadMediaToServer } from '../api';
 import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import EquipmentMarketplace from './EquipmentMarketplace';
@@ -48,23 +49,28 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
   });
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingProductPhoto, setUploadingProductPhoto] = useState(false);
+  const [uploadingProductVideo, setUploadingProductVideo] = useState(false);
 
-  // Add Product state
-  const [showScanner, setShowScanner] = useState(false);
-  const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
-  const [productForm, setProductForm] = useState({
+  const emptyProductForm = (category = 'fertilizers') => ({
     barcode: '',
     name: '',
     brand: '',
-    category: 'fertilizers',
+    category,
     net_weight: '',
     price: '',
     quantity: 10,
     dosage: '',
     description: '',
     image_url: '',
+    photos: [],
+    video_url: '',
     is_published: true,
   });
+
+  // Add Product state
+  const [showScanner, setShowScanner] = useState(false);
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
+  const [productForm, setProductForm] = useState(() => emptyProductForm());
   const [editingId, setEditingId] = useState(null);
 
   useEffect(() => {
@@ -165,19 +171,60 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
   }
 
   async function handleProductPhotoUpload(e) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
     setUploadingProductPhoto(true);
     setError('');
     try {
-      const res = await uploadImageToServer(file);
-      setProductForm((prev) => ({ ...prev, image_url: res.url }));
-      showToast('Product image uploaded!');
+      const uploadedUrls = [];
+      for (const file of files.slice(0, 6)) {
+        const res = await uploadImageToServer(file);
+        uploadedUrls.push(res.url);
+      }
+      setProductForm((prev) => {
+        const existing = Array.isArray(prev.photos) ? prev.photos : [];
+        const merged = [...existing, ...uploadedUrls].filter(Boolean).slice(0, 6);
+        return {
+          ...prev,
+          photos: merged,
+          image_url: prev.image_url || merged[0] || '',
+        };
+      });
+      showToast(`Uploaded ${uploadedUrls.length} product image(s)!`);
     } catch (err) {
       setError(err.message);
     } finally {
       setUploadingProductPhoto(false);
+    }
+  }
+
+  function handleRemoveProductPhoto(idx) {
+    setProductForm((prev) => {
+      const nextPhotos = (prev.photos || []).filter((_, i) => i !== idx);
+      const removedUrl = (prev.photos || [])[idx];
+      return {
+        ...prev,
+        photos: nextPhotos,
+        image_url: prev.image_url === removedUrl ? nextPhotos[0] || '' : prev.image_url,
+      };
+    });
+  }
+
+  async function handleProductVideoUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingProductVideo(true);
+    setError('');
+    try {
+      const res = await uploadMediaToServer(file);
+      setProductForm((prev) => ({ ...prev, video_url: res.url }));
+      showToast('Product demo video uploaded!');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingProductVideo(false);
     }
   }
 
@@ -245,6 +292,9 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
         dosage: catalogProduct.dosage || '',
         description: catalogProduct.description || '',
         image_url: catalogProduct.image_url || prev.image_url || '',
+        photos: catalogProduct.image_url
+          ? [catalogProduct.image_url, ...(prev.photos || []).filter((u) => u !== catalogProduct.image_url)].slice(0, 6)
+          : prev.photos || [],
         is_published: true,
       }));
       showToast(`Barcode matched: ${catalogProduct.name}. Adjust quantity and add!`);
@@ -291,19 +341,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
         setProducts((prev) => [res.product, ...prev]);
         showToast('Product added to shop inventory!');
       }
-      setProductForm({
-        barcode: '',
-        name: '',
-        brand: '',
-        category: productForm.category,
-        net_weight: '',
-        price: '',
-        quantity: 10,
-        dosage: '',
-        description: '',
-        image_url: '',
-        is_published: true,
-      });
+      setProductForm(emptyProductForm(productForm.category));
     } catch (err) {
       setError(err.message);
     }
@@ -782,42 +820,99 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                 </div>
               </div>
 
-              {/* Product Photo Upload */}
-              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              {/* Product Photos & Video Upload */}
+              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
                     <ImageIcon className="h-3.5 w-3.5 text-emerald-700" />
-                    Product Photo (Optional)
+                    Product Photos &amp; Demo Video (Optional)
                   </span>
-                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200">
-                    <Upload className="h-3 w-3" />
-                    {uploadingProductPhoto ? 'Uploading...' : productForm.image_url ? 'Change Image' : 'Add Product Image'}
-                    <input type="file" accept="image/*" className="hidden" onChange={handleProductPhotoUpload} />
-                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200">
+                      <Upload className="h-3 w-3" />
+                      {uploadingProductPhoto
+                        ? 'Uploading...'
+                        : `Add Photos (${(productForm.photos || []).length}/6)`}
+                      <input type="file" accept="image/*" multiple className="hidden" onChange={handleProductPhotoUpload} />
+                    </label>
+                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-50">
+                      <Video className="h-3 w-3" />
+                      {uploadingProductVideo ? 'Uploading...' : 'Add Video (<=3 MB)'}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime"
+                        className="hidden"
+                        onChange={handleProductVideoUpload}
+                      />
+                    </label>
+                  </div>
                 </div>
+
                 <input
                   type="text"
                   value={productForm.image_url}
                   onChange={(e) => setProductForm({ ...productForm, image_url: e.target.value })}
-                  placeholder="Or paste product image URL (optional)"
+                  placeholder="Or paste primary product image URL (optional)"
                   className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
                 />
-                {productForm.image_url && (
-                  <div className="relative inline-block">
-                    <img
-                      src={productForm.image_url}
-                      alt="Product preview"
-                      className="h-16 w-16 rounded-xl object-cover border border-stone-300 bg-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setProductForm((f) => ({ ...f, image_url: '' }))}
-                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
-                    >
-                      ✕
-                    </button>
+
+                {((productForm.photos && productForm.photos.length > 0) || productForm.image_url) && (
+                  <div className="flex flex-wrap gap-2">
+                    {(productForm.photos && productForm.photos.length > 0
+                      ? productForm.photos
+                      : [productForm.image_url]
+                    )
+                      .filter(Boolean)
+                      .map((url, idx) => (
+                        <div key={`${url}-${idx}`} className="relative inline-block">
+                          <img
+                            src={url}
+                            alt={`Product ${idx + 1}`}
+                            className="h-16 w-16 rounded-xl object-cover border border-stone-300 bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              productForm.photos?.length > 0
+                                ? handleRemoveProductPhoto(idx)
+                                : setProductForm((f) => ({ ...f, image_url: '' }))
+                            }
+                            className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-[10px] font-bold"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
                   </div>
                 )}
+
+                <div className="space-y-1.5">
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="text"
+                      value={productForm.video_url}
+                      onChange={(e) => setProductForm({ ...productForm, video_url: e.target.value })}
+                      placeholder="Or paste product usage video link (YouTube / Drive / MP4)"
+                      className="flex-1 rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    {productForm.video_url && (
+                      <button
+                        type="button"
+                        onClick={() => setProductForm((f) => ({ ...f, video_url: '' }))}
+                        className="rounded-lg bg-red-100 px-2 py-1 text-[10px] font-bold text-red-700 hover:bg-red-200"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {productForm.video_url && productForm.video_url.startsWith('/api/') && (
+                    <video
+                      src={productForm.video_url}
+                      controls
+                      className="w-full max-h-40 rounded-xl bg-black border border-stone-300"
+                    />
+                  )}
+                </div>
               </div>
 
               {/* Quantity with + and - controls */}
@@ -894,19 +989,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                     type="button"
                     onClick={() => {
                       setEditingId(null);
-                      setProductForm({
-                        barcode: '',
-                        name: '',
-                        brand: '',
-                        category: 'fertilizers',
-                        net_weight: '',
-                        price: '',
-                        quantity: 10,
-                        dosage: '',
-                        description: '',
-                        image_url: '',
-                        is_published: true,
-                      });
+                      setProductForm(emptyProductForm());
                     }}
                     className="rounded-xl bg-stone-100 px-4 py-2.5 text-sm font-bold text-stone-700"
                   >
@@ -1000,11 +1083,23 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                               {p.is_available && p.quantity > 0 ? '● Available' : '● Out of Stock'}
                             </button>
                           </div>
-                          <div className="font-extrabold text-stone-900 text-sm">{p.name}</div>
-                          <div className="text-xs text-stone-600">
-                            {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
-                            {p.barcode && <span className="ml-2 font-mono text-[11px] text-stone-400">#{p.barcode}</span>}
-                          </div>
+                            <span className="font-extrabold text-stone-900 text-sm">{p.name}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                              <span>
+                                {p.brand} • Net Weight: <strong>{p.net_weight}</strong> • Price: <strong>₹{p.price}</strong>
+                              </span>
+                              {p.barcode && <span className="font-mono text-stone-400">#{p.barcode}</span>}
+                              {p.product_photos?.length > 1 && (
+                                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  +{p.product_photos.length - 1} photos
+                                </span>
+                              )}
+                              {p.video_url && (
+                                <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-800 inline-flex items-center gap-0.5">
+                                  <Video className="h-2.5 w-2.5" /> Video
+                                </span>
+                              )}
+                            </div>
                         </div>
                       </div>
 
@@ -1058,6 +1153,8 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                               dosage: p.dosage || '',
                               description: p.description || '',
                               image_url: p.image_url || '',
+                              photos: p.product_photos?.length ? p.product_photos : p.image_url ? [p.image_url] : [],
+                              video_url: p.video_url || '',
                               is_published: Boolean(p.is_published),
                             });
                           }}
