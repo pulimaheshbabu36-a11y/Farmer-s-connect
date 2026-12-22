@@ -29,3 +29,138 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes fcSunSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(160%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fcFarmSway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg) scale(1.06);
+  }
+  50% {
+    transform: translateY(-4px) rotate(5deg) scale(1.1);
+  }
+}
+
+@keyframes fcTractorDrive {
+  0%,
+  100% {
+    transform: translateX(0) translateY(0);
+  }
+  35% {
+    transform: translateX(4px) translateY(-2px);
+  }
+  70% {
+    transform: translateX(2px) translateY(1px);
+  }
+}
+
+@keyframes fcFloatParticle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(6deg);
+  }
+}
+
+.fc-farm-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms ease,
+    border-color 280ms ease;
+}
+
+.fc-farm-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 30px -12px rgba(6, 95, 70, 0.25),
+    0 6px 14px -6px rgba(245, 158, 11, 0.18);
+}
+
+.fc-farm-shine {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 80%
+  );
+  opacity: 0;
+}
+
+.fc-farm-card:hover .fc-farm-shine {
+  animation: fcSunSweep 0.85s ease-out;
+}
+
+.fc-farm-ground {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.5px;
+  background: linear-gradient(90deg, #059669, #f59e0b, #10b981);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fc-farm-card:hover .fc-farm-ground {
+  transform: scaleX(1);
+}
+
+.fc-farm-icon {
+  transition: transform 260ms ease;
+}
+
+.fc-farm-card:hover .fc-farm-icon {
+  animation: fcFarmSway 2.1s ease-in-out infinite;
+}
+
+.fc-farm-card:hover .fc-farm-tractor {
+  animation: fcTractorDrive 1.3s ease-in-out infinite;
+}
+
+.fc-farm-motif {
+  pointer-events: none;
+  opacity: 0.12;
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+.fc-farm-card:hover .fc-farm-motif {
+  opacity: 0.45;
+  animation: fcFloatParticle 2.2s ease-in-out infinite;
+}
+
+.fc-farm-card:hover .fc-farm-motif-2 {
+  opacity: 0.38;
+  animation: fcFloatParticle 2.6s ease-in-out 0.3s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-farm-card:hover,
+  .fc-farm-card:hover .fc-farm-icon,
+  .fc-farm-card:hover .fc-farm-tractor,
+  .fc-farm-card:hover .fc-farm-motif,
+  .fc-farm-card:hover .fc-farm-motif-2,
+  .fc-farm-card:hover .fc-farm-shine {
+    animation: none;
+    transform: none;
+  }
+}

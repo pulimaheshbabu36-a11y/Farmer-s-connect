@@ -52,6 +52,7 @@ const CATEGORY_CARD_STYLES = {
     iconBg: 'bg-emerald-600 text-white',
     pill: 'bg-emerald-100 text-emerald-800',
     cta: 'text-emerald-800',
+    motifs: ['🌱', '🌾'],
   },
   pesticides: {
     border: 'border-amber-200 hover:border-amber-500',
@@ -59,6 +60,7 @@ const CATEGORY_CARD_STYLES = {
     iconBg: 'bg-amber-600 text-white',
     pill: 'bg-amber-100 text-amber-900',
     cta: 'text-amber-800',
+    motifs: ['💧', '🛡️'],
   },
   insecticides: {
     border: 'border-sky-200 hover:border-sky-500',
@@ -66,6 +68,7 @@ const CATEGORY_CARD_STYLES = {
     iconBg: 'bg-sky-600 text-white',
     pill: 'bg-sky-100 text-sky-900',
     cta: 'text-sky-800',
+    motifs: ['🌿', '🪲'],
   },
 };
 
@@ -954,17 +957,21 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   setSavedShopsOnly(false);
                   navigateTo('shops');
                 }}
-                className="group rounded-3xl border-2 border-emerald-700 bg-gradient-to-br from-emerald-800 to-emerald-950 p-5 text-left text-white shadow-md hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
+                className="fc-farm-card group rounded-3xl border-2 border-emerald-700 bg-gradient-to-br from-emerald-800 to-emerald-950 p-5 text-left text-white shadow-md flex flex-col justify-between gap-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
+                <span className="fc-farm-shine" aria-hidden="true" />
+                <span className="fc-farm-ground" aria-hidden="true" />
+                <span className="fc-farm-motif absolute bottom-3 right-4 text-2xl select-none" aria-hidden="true">🏪</span>
+                <span className="fc-farm-motif fc-farm-motif-2 absolute top-14 right-5 text-lg select-none" aria-hidden="true">🌾</span>
+                <div className="relative z-10 flex items-center justify-between">
+                  <div className="fc-farm-icon flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
                     <Store className="h-5 w-5" />
                   </div>
                   <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-200 uppercase">
                     Shop Details
                   </span>
                 </div>
-                <div>
+                <div className="relative z-10">
                   <div className="text-lg font-extrabold flex items-center justify-between">
                     <span>Nearby Shops</span>
                     <ChevronRight className="h-5 w-5 text-amber-300 group-hover:translate-x-1 transition" />
@@ -973,7 +980,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     Open shop details, photos, GPS distance, delivery status &amp; full shop stock.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-amber-300">{shops.length} verified shops →</div>
+                <div className="relative z-10 text-xs font-extrabold text-amber-300">{shops.length} verified shops →</div>
               </button>
 
               {/* Fertilizers, Pesticides, Insecticides Cards */}
@@ -986,24 +993,32 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     key={key}
                     type="button"
                     onClick={() => navigateTo(key)}
-                    className={`group rounded-3xl border-2 ${style.border} ${style.bg} p-5 text-left shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4`}
+                    className={`fc-farm-card group rounded-3xl border-2 ${style.border} ${style.bg} p-5 text-left shadow-sm flex flex-col justify-between gap-4`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${style.iconBg} shadow-xs`}>
+                    <span className="fc-farm-shine" aria-hidden="true" />
+                    <span className="fc-farm-ground" aria-hidden="true" />
+                    <span className="fc-farm-motif absolute bottom-3 right-4 text-2xl select-none" aria-hidden="true">
+                      {style.motifs[0]}
+                    </span>
+                    <span className="fc-farm-motif fc-farm-motif-2 absolute top-14 right-5 text-lg select-none" aria-hidden="true">
+                      {style.motifs[1]}
+                    </span>
+                    <div className="relative z-10 flex items-center justify-between">
+                      <div className={`fc-farm-icon flex h-11 w-11 items-center justify-center rounded-2xl ${style.iconBg} shadow-xs`}>
                         <Icon className="h-5 w-5" />
                       </div>
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${style.pill}`}>
                         {stat.shop_count} Shops
                       </span>
                     </div>
-                    <div>
+                    <div className="relative z-10">
                       <div className="text-lg font-extrabold text-stone-900 flex items-center justify-between">
                         <span>{t(key)}</span>
                         <ChevronRight className="h-5 w-5 text-stone-400 group-hover:translate-x-1 transition" />
                       </div>
                       <p className="text-xs text-stone-600 mt-1 line-clamp-2">{meta.desc}</p>
                     </div>
-                    <div className={`text-xs font-extrabold ${style.cta}`}>
+                    <div className={`relative z-10 text-xs font-extrabold ${style.cta}`}>
                       {stat.available_products} products in stock →
                     </div>
                   </button>
@@ -1024,17 +1039,21 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               <button
                 type="button"
                 onClick={() => navigateTo('equipment')}
-                className="group rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50/60 p-6 text-left hover:border-amber-500 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
+                className="fc-farm-card group rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50/60 p-6 text-left hover:border-amber-500 shadow-sm flex flex-col justify-between gap-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
+                <span className="fc-farm-shine" aria-hidden="true" />
+                <span className="fc-farm-ground" aria-hidden="true" />
+                <span className="fc-farm-motif absolute bottom-3 right-5 text-2xl select-none" aria-hidden="true">🚜</span>
+                <span className="fc-farm-motif fc-farm-motif-2 absolute top-16 right-6 text-lg select-none" aria-hidden="true">🐄</span>
+                <div className="relative z-10 flex items-center justify-between">
+                  <div className="fc-farm-tractor flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-xs">
                     <Tractor className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-amber-200/80 px-3 py-1 text-[10px] font-extrabold text-amber-950 uppercase">
                     1st &amp; 2nd Hand
                   </span>
                 </div>
-                <div>
+                <div className="relative z-10">
                   <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>Products for Farming</span>
                     <ChevronRight className="h-5 w-5 text-amber-800 group-hover:translate-x-1 transition" />
@@ -1043,24 +1062,28 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     Buy or sell Tractors, Tractor Gadgets, Water Pumps, Irrigation Pipes, Cows, Buffaloes &amp; Bull Carts with photos and videos.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-amber-900">Open Equipment &amp; Livestock Page →</div>
+                <div className="relative z-10 text-xs font-extrabold text-amber-900">Open Equipment &amp; Livestock Page →</div>
               </button>
 
               {/* Sell Crop Yield */}
               <button
                 type="button"
                 onClick={() => navigateTo('sell_yield')}
-                className="group rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 p-6 text-left hover:border-emerald-600 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
+                className="fc-farm-card group rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 p-6 text-left hover:border-emerald-600 shadow-sm flex flex-col justify-between gap-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-xs">
+                <span className="fc-farm-shine" aria-hidden="true" />
+                <span className="fc-farm-ground" aria-hidden="true" />
+                <span className="fc-farm-motif absolute bottom-3 right-5 text-2xl select-none" aria-hidden="true">🌾</span>
+                <span className="fc-farm-motif fc-farm-motif-2 absolute top-16 right-6 text-lg select-none" aria-hidden="true">🌶️</span>
+                <div className="relative z-10 flex items-center justify-between">
+                  <div className="fc-farm-icon flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-xs">
                     <Sprout className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold text-emerald-900 uppercase">
                     Direct to Merchants
                   </span>
                 </div>
-                <div>
+                <div className="relative z-10">
                   <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>{t('sellYieldTab')}</span>
                     <ChevronRight className="h-5 w-5 text-emerald-800 group-hover:translate-x-1 transition" />
@@ -1069,24 +1092,28 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     Sell Rice, Chilli, Tobacco, Groundnut &amp; all 13 Indian crop categories directly to buyers with sample photos &amp; videos.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-emerald-800">Open Sell Crop Yield Page →</div>
+                <div className="relative z-10 text-xs font-extrabold text-emerald-800">Open Sell Crop Yield Page →</div>
               </button>
 
               {/* Orders & Assistance */}
               <button
                 type="button"
                 onClick={() => navigateTo('orders')}
-                className="group rounded-3xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50/50 p-6 text-left hover:border-sky-500 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition flex flex-col justify-between gap-4"
+                className="fc-farm-card group rounded-3xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50/50 p-6 text-left hover:border-sky-500 shadow-sm flex flex-col justify-between gap-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-700 text-white shadow-xs">
+                <span className="fc-farm-shine" aria-hidden="true" />
+                <span className="fc-farm-ground" aria-hidden="true" />
+                <span className="fc-farm-motif absolute bottom-3 right-5 text-2xl select-none" aria-hidden="true">📦</span>
+                <span className="fc-farm-motif fc-farm-motif-2 absolute top-16 right-6 text-lg select-none" aria-hidden="true">✨</span>
+                <div className="relative z-10 flex items-center justify-between">
+                  <div className="fc-farm-icon flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-700 text-white shadow-xs">
                     <ShoppingCart className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold text-sky-900 uppercase">
                     {orders.length} Requests
                   </span>
                 </div>
-                <div>
+                <div className="relative z-10">
                   <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
                     <span>{t('myOrdersTab')}</span>
                     <ChevronRight className="h-5 w-5 text-sky-800 group-hover:translate-x-1 transition" />
@@ -1095,7 +1122,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     Track orders sent to nearby shops, home delivery status, product doubts, and instant shop owner replies.
                   </p>
                 </div>
-                <div className="text-xs font-extrabold text-sky-900">Open Orders &amp; Responses →</div>
+                <div className="relative z-10 text-xs font-extrabold text-sky-900">Open Orders &amp; Responses →</div>
               </button>
             </div>
           </div>
