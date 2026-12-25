@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db.js';
 import { hashPassword, verifyPassword, hashOtp, verifyOtpHash, signToken, verifyToken, extractBearer, verifyFirebaseIdToken } from './auth.js';
-import { normalizePhoneNumber, sendOtpSms } from './sms.js';
+import { getConfiguredSmsProvider, normalizePhoneNumber, sendOtpSms } from './sms.js';
 import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
@@ -157,6 +157,75 @@ async function verifyPhoneOtpRecord({ dbPhone, purpose, otp, otpToken }) {
   return { record, verifiedToken };
 }
 
+async function precheckPhoneForOtp({ phone, purpose, role }) {
+  if (!['register', 'reset_password'].includes(purpose)) {
+    const err = new Error('Invalid OTP purpose.');
+    err.status = 400;
+    throw err;
+  }
+  const norm = normalizePhoneNumber(phone);
+  if (!norm.valid) {
+    const err = new Error(norm.error);
+    err.status = 400;
+    throw err;
+  }
+
+  if (purpose === 'register') {
+    const existing = await dbGet(`SELECT id FROM users WHERE phone = ?`, [norm.dbPhone]);
+    if (existing) {
+      const err = new Error('An account with this mobile number already exists. Please switch to Login.');
+      err.status = 409;
+      throw err;
+    }
+  } else {
+    const user = await dbGet(`SELECT id, role, status FROM users WHERE phone = ?`, [norm.dbPhone]);
+    if (!user) {
+      const err = new Error('No account found with this mobile number.');
+      err.status = 404;
+      throw err;
+    }
+    if (role && user.role !== role) {
+      const regLabel =
+        user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
+      const err = new Error(
+        `This mobile number is registered under the ${regLabel} section. Please switch to ${regLabel}.`
+      );
+      err.status = 403;
+      throw err;
+    }
+    if (user.status !== 'active') {
+      const err = new Error('Account is suspended. Please contact support.');
+      err.status = 403;
+      throw err;
+    }
+  }
+  return norm;
+}
+
+async function verifyFirebasePhoneTokenForUser(firebaseIdToken, expectedDbPhone) {
+  const expectedProjectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+  let decoded;
+  try {
+    decoded = await verifyFirebaseIdToken(firebaseIdToken, expectedProjectId);
+  } catch (err) {
+    const wrapped = new Error(err.message || 'Invalid Firebase phone verification token.');
+    wrapped.status = 401;
+    throw wrapped;
+  }
+  if (!decoded.phone) {
+    const err = new Error('Firebase token does not contain a verified mobile number.');
+    err.status = 400;
+    throw err;
+  }
+  const phoneNorm = normalizePhoneNumber(decoded.phone);
+  if (!phoneNorm.valid || phoneNorm.dbPhone !== expectedDbPhone) {
+    const err = new Error('Verified mobile number does not match the submitted mobile number.');
+    err.status = 400;
+    throw err;
+  }
+  return decoded;
+}
+
 export function createPublicApp({ isServerless = false } = {}) {
   const app = express();
   app.use(express.json({ limit: '12mb' }));
@@ -252,6 +321,20 @@ export function createPublicApp({ isServerless = false } = {}) {
     });
   });
 
+  app.get('/api/auth/otp-status', (_req, res) => {
+    const smsProvider = getConfiguredSmsProvider();
+    const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || '';
+    const authDomain = process.env.FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN || '';
+    const projectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+    const appId = process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || '';
+    const firebaseEnabled = Boolean(apiKey && authDomain && projectId && appId);
+    res.json({
+      smsConfigured: Boolean(smsProvider),
+      smsProvider,
+      firebaseEnabled,
+    });
+  });
+
   // Check maintenance mode for non-status APIs
   app.use(
     '/api',
@@ -260,6 +343,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         req.path === '/health' ||
         req.path === '/site-status' ||
         req.path === '/auth/firebase-config' ||
+        req.path === '/auth/otp-status' ||
         req.path.startsWith('/photos/')
       ) {
         return next();
@@ -275,41 +359,30 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
+  // Auth: Pre-check mobile number before Firebase Phone Auth sends SMS OTP
+  app.post(
+    '/api/auth/check-phone-otp',
+    wrap(async (req, res) => {
+      const { phone, purpose, role } = req.body || {};
+      try {
+        const norm = await precheckPhoneForOtp({ phone, purpose, role });
+        res.json({ ok: true, phone: norm.dbPhone, e164Phone: norm.e164Phone });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+    })
+  );
+
   // Auth: Send 6-digit SMS OTP for Registration or Password Reset
   app.post(
     '/api/auth/send-otp',
     wrap(async (req, res) => {
       const { phone, purpose, role } = req.body || {};
-      if (!['register', 'reset_password'].includes(purpose)) {
-        return res.status(400).json({ error: 'Invalid OTP purpose.' });
-      }
-      const norm = normalizePhoneNumber(phone);
-      if (!norm.valid) {
-        return res.status(400).json({ error: norm.error });
-      }
-
-      if (purpose === 'register') {
-        const existing = await dbGet(`SELECT id FROM users WHERE phone = ?`, [norm.dbPhone]);
-        if (existing) {
-          return res.status(409).json({
-            error: 'An account with this mobile number already exists. Please switch to Login.',
-          });
-        }
-      } else {
-        const user = await dbGet(`SELECT id, role, status FROM users WHERE phone = ?`, [norm.dbPhone]);
-        if (!user) {
-          return res.status(404).json({ error: 'No account found with this mobile number.' });
-        }
-        if (role && user.role !== role) {
-          const regLabel =
-            user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
-          return res.status(403).json({
-            error: `This mobile number is registered under the ${regLabel} section. Please switch to ${regLabel}.`,
-          });
-        }
-        if (user.status !== 'active') {
-          return res.status(403).json({ error: 'Account is suspended. Please contact support.' });
-        }
+      let norm;
+      try {
+        norm = await precheckPhoneForOtp({ phone, purpose, role });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
       }
 
       const latest = await dbGet(
@@ -398,8 +471,20 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/register',
     wrap(async (req, res) => {
-      const { role, name, phone, email, password, otp, otpToken, location_name, latitude, longitude, rememberMe } =
-        req.body || {};
+      const {
+        role,
+        name,
+        phone,
+        email,
+        password,
+        otp,
+        otpToken,
+        firebaseIdToken,
+        location_name,
+        latitude,
+        longitude,
+        rememberMe,
+      } = req.body || {};
       if (!['farmer', 'shop_owner', 'merchant'].includes(role)) {
         return res.status(400).json({ error: 'Role must be farmer, shop_owner, or merchant.' });
       }
@@ -411,6 +496,7 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       let finalPhone = '';
       let verifiedOtpRecordId = null;
+      let verifiedFirebaseUid = null;
       if (rawPhone) {
         const norm = normalizePhoneNumber(rawPhone);
         if (!norm.valid) {
@@ -421,16 +507,28 @@ export function createPublicApp({ isServerless = false } = {}) {
         if (existingPhone) {
           return res.status(409).json({ error: 'An account with this mobile number or email already exists.' });
         }
-        try {
-          const { record } = await verifyPhoneOtpRecord({
-            dbPhone: finalPhone,
-            purpose: 'register',
-            otp,
-            otpToken,
-          });
-          verifiedOtpRecordId = record.id;
-        } catch (err) {
-          return res.status(err.status || 400).json({ error: err.message });
+        if (firebaseIdToken) {
+          try {
+            const decoded = await verifyFirebasePhoneTokenForUser(firebaseIdToken, finalPhone);
+            const existingUid = await dbGet(`SELECT id FROM users WHERE firebase_uid = ?`, [decoded.uid]);
+            if (!existingUid) {
+              verifiedFirebaseUid = decoded.uid;
+            }
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
+        } else {
+          try {
+            const { record } = await verifyPhoneOtpRecord({
+              dbPhone: finalPhone,
+              purpose: 'register',
+              otp,
+              otpToken,
+            });
+            verifiedOtpRecordId = record.id;
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
         }
       } else {
         finalPhone = `email:${cleanEmail}`;
@@ -452,13 +550,14 @@ export function createPublicApp({ isServerless = false } = {}) {
       const lng = typeof longitude === 'number' ? longitude : (longitude ? Number(longitude) : 80.5683);
 
       const userId = await dbInsert(
-        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+        `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
         [
           role,
           String(name).trim(),
           finalPhone,
           cleanEmail || null,
+          verifiedFirebaseUid,
           hashPassword(String(password)),
           location_name ? String(location_name).trim() : 'Guntur Region',
           Number.isFinite(lat) ? lat : 16.4307,
@@ -543,7 +642,7 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/reset-password',
     wrap(async (req, res) => {
-      const { phone, email, role, verifyValue, otp, otpToken, newPassword } = req.body || {};
+      const { phone, email, role, verifyValue, otp, otpToken, firebaseIdToken, newPassword } = req.body || {};
       const rawPhone = phone ? String(phone).trim() : '';
       const normPhone = rawPhone ? normalizePhoneNumber(rawPhone) : { valid: false };
       const cleanPhone = normPhone.valid ? normPhone.dbPhone : '';
@@ -578,16 +677,24 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       let verifiedOtpRecordId = null;
       if (cleanPhone) {
-        try {
-          const { record } = await verifyPhoneOtpRecord({
-            dbPhone: cleanPhone,
-            purpose: 'reset_password',
-            otp,
-            otpToken,
-          });
-          verifiedOtpRecordId = record.id;
-        } catch (err) {
-          return res.status(err.status || 400).json({ error: err.message });
+        if (firebaseIdToken) {
+          try {
+            await verifyFirebasePhoneTokenForUser(firebaseIdToken, cleanPhone);
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
+        } else {
+          try {
+            const { record } = await verifyPhoneOtpRecord({
+              dbPhone: cleanPhone,
+              purpose: 'reset_password',
+              otp,
+              otpToken,
+            });
+            verifiedOtpRecordId = record.id;
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
         }
       } else {
         if (!verifyValue) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sprout,
   Store,
@@ -27,12 +27,15 @@ import IndiaLocationPicker from './IndiaLocationPicker';
 import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 import { useBackHandler } from '../backNav';
 import {
+  clearPhoneRecaptcha,
   formatFirebaseError,
   initFirebaseAuth,
   resetFirebasePassword,
+  sendFirebasePhoneOtp,
   signInWithFirebaseEmail,
   signInWithGoogle,
   signUpWithFirebaseEmail,
+  verifyFirebasePhoneOtp,
 } from '../firebase';
 
 export default function AuthSection({ onAuthSuccess }) {
@@ -75,9 +78,13 @@ export default function AuthSection({ onAuthSuccess }) {
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpToken, setOtpToken] = useState('');
+  const [firebaseOtpToken, setFirebaseOtpToken] = useState('');
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpError, setOtpError] = useState('');
+  const [otpProviderStatus, setOtpProviderStatus] = useState({ smsConfigured: false, firebaseEnabled: false });
+  const fbConfirmationRef = useRef(null);
 
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
@@ -90,6 +97,10 @@ export default function AuthSection({ onAuthSuccess }) {
     setOtpSent(false);
     setOtpVerified(false);
     setOtpToken('');
+    setFirebaseOtpToken('');
+    setOtpError('');
+    fbConfirmationRef.current = null;
+    clearPhoneRecaptcha();
     if (resetCooldown) setOtpCooldown(0);
   }
 
@@ -102,65 +113,117 @@ export default function AuthSection({ onAuthSuccess }) {
 
   function handlePhoneInputChange(nextPhone) {
     setForm((prev) => ({ ...prev, phone: nextPhone }));
-    if (otpSent || otpVerified || otpCode || otpToken) {
+    setOtpError('');
+    if (otpSent || otpVerified || otpCode || otpToken || firebaseOtpToken) {
       resetOtpState(false);
     }
   }
 
   async function handleSendOtp() {
     setError('');
+    setOtpError('');
     setInfoMsg('');
     if (!form.phone.trim()) {
-      setError('Please enter your mobile number first.');
+      setOtpError('Please enter your mobile number first.');
       return;
     }
     const purpose = mode === 'forgot' ? 'reset_password' : 'register';
     setOtpSending(true);
     try {
-      const data = await apiFetch('/api/auth/send-otp', {
-        method: 'POST',
-        body: JSON.stringify({
-          phone: form.phone.trim(),
-          purpose,
-          role,
-        }),
-      });
-      setOtpSent(true);
-      setOtpVerified(false);
-      setOtpToken('');
-      setOtpCode('');
-      setOtpCooldown(Number(data.retryAfterSeconds) || 45);
-      setInfoMsg(data.message || 'OTP sent to your mobile number.');
+      if (otpProviderStatus.smsConfigured) {
+        const data = await apiFetch('/api/auth/send-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: form.phone.trim(),
+            purpose,
+            role,
+          }),
+        });
+        fbConfirmationRef.current = null;
+        setOtpSent(true);
+        setOtpVerified(false);
+        setOtpToken('');
+        setFirebaseOtpToken('');
+        setOtpCode('');
+        setOtpCooldown(Number(data.retryAfterSeconds) || 45);
+        setInfoMsg(data.message || 'OTP sent to your mobile number.');
+      } else if (firebaseReady) {
+        await apiFetch('/api/auth/check-phone-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: form.phone.trim(),
+            purpose,
+            role,
+          }),
+        });
+        const confirmation = await sendFirebasePhoneOtp(form.phone.trim(), 'fc-recaptcha-container');
+        fbConfirmationRef.current = confirmation;
+        setOtpSent(true);
+        setOtpVerified(false);
+        setOtpToken('');
+        setFirebaseOtpToken('');
+        setOtpCode('');
+        setOtpCooldown(45);
+        setInfoMsg(`6-digit OTP sent via SMS to ${form.phone.trim()}.`);
+      } else {
+        throw new Error(
+          'OTP service is not configured on the server yet. Add Firebase config (FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, FIREBASE_APP_ID) or an SMS API key (FAST2SMS_API_KEY / TWILIO_* / MSG91_*) in your hosting environment variables.'
+        );
+      }
     } catch (err) {
-      setError(err.message || 'Could not send OTP.');
+      setOtpError(err?.code ? formatFirebaseError(err) : err.message || 'Could not send OTP.');
     } finally {
       setOtpSending(false);
     }
   }
 
+  async function resolvePhoneOtpProof() {
+    if (otpVerified) {
+      return { otpToken: otpToken || undefined, firebaseIdToken: firebaseOtpToken || undefined };
+    }
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      throw new Error('Please click "Send OTP" and enter the 6-digit OTP sent to your mobile number.');
+    }
+    if (fbConfirmationRef.current) {
+      const { idToken } = await verifyFirebasePhoneOtp(fbConfirmationRef.current, otpCode.trim());
+      setOtpVerified(true);
+      setFirebaseOtpToken(idToken);
+      return { firebaseIdToken: idToken };
+    }
+    return { otp: otpCode.trim() };
+  }
+
   async function handleVerifyOtp() {
     setError('');
+    setOtpError('');
     setInfoMsg('');
     if (!/^\d{6}$/.test(otpCode.trim())) {
-      setError('Please enter the 6-digit OTP.');
+      setOtpError('Please enter the 6-digit OTP.');
       return;
     }
     const purpose = mode === 'forgot' ? 'reset_password' : 'register';
     setOtpVerifying(true);
     try {
-      const data = await apiFetch('/api/auth/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify({
-          phone: form.phone.trim(),
-          purpose,
-          otp: otpCode.trim(),
-        }),
-      });
-      setOtpVerified(true);
-      setOtpToken(data.otpToken || '');
-      setInfoMsg(data.message || 'Mobile number verified successfully!');
+      if (fbConfirmationRef.current) {
+        const { idToken } = await verifyFirebasePhoneOtp(fbConfirmationRef.current, otpCode.trim());
+        setOtpVerified(true);
+        setFirebaseOtpToken(idToken);
+        setInfoMsg('Mobile number verified successfully!');
+      } else {
+        const data = await apiFetch('/api/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: form.phone.trim(),
+            purpose,
+            otp: otpCode.trim(),
+          }),
+        });
+        setOtpVerified(true);
+        setOtpToken(data.otpToken || '');
+        setInfoMsg(data.message || 'Mobile number verified successfully!');
+      }
     } catch (err) {
-      setError(err.message || 'OTP verification failed.');
+      setOtpError(err?.code ? formatFirebaseError(err) : err.message || 'OTP verification failed.');
     } finally {
       setOtpVerifying(false);
     }
@@ -170,6 +233,14 @@ export default function AuthSection({ onAuthSuccess }) {
     initFirebaseAuth().then(({ enabled }) => {
       setFirebaseReady(enabled);
     });
+    apiFetch('/api/auth/otp-status')
+      .then((res) => {
+        setOtpProviderStatus({
+          smsConfigured: Boolean(res?.smsConfigured),
+          firebaseEnabled: Boolean(res?.firebaseEnabled),
+        });
+      })
+      .catch(() => {});
     const saved = getRememberedAccount();
     if (saved) {
       setRememberedAccount(saved);
@@ -249,8 +320,9 @@ export default function AuthSection({ onAuthSuccess }) {
         await resetFirebasePassword(form.email.trim());
         setInfoMsg(`Reset link sent to ${form.email.trim()}.`);
       } else {
-        if (authMethod === 'phone' && !otpVerified && !/^\d{6}$/.test(otpCode.trim())) {
-          throw new Error('Please request and enter the 6-digit OTP sent to your mobile number.');
+        let phoneOtpProof = {};
+        if (authMethod === 'phone') {
+          phoneOtpProof = await resolvePhoneOtpProof();
         }
         if (form.newPassword !== form.confirmPassword) {
           throw new Error('Passwords do not match.');
@@ -262,8 +334,7 @@ export default function AuthSection({ onAuthSuccess }) {
             email: authMethod === 'email' ? form.email.trim() : undefined,
             role,
             verifyValue: authMethod === 'email' ? form.verifyValue : undefined,
-            otp: authMethod === 'phone' && !otpVerified ? otpCode.trim() : undefined,
-            otpToken: authMethod === 'phone' && otpVerified ? otpToken : undefined,
+            ...phoneOtpProof,
             newPassword: form.newPassword,
           }),
         });
@@ -295,11 +366,10 @@ export default function AuthSection({ onAuthSuccess }) {
         return;
       }
 
+      let registerOtpProof = {};
       if (mode === 'register' && authMethod === 'phone') {
         if (!form.phone.trim()) throw new Error('Mobile number is required.');
-        if (!otpVerified && !/^\d{6}$/.test(otpCode.trim())) {
-          throw new Error('Please click "Send OTP" and enter the 6-digit OTP to verify your mobile number.');
-        }
+        registerOtpProof = await resolvePhoneOtpProof();
       }
 
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
@@ -309,8 +379,7 @@ export default function AuthSection({ onAuthSuccess }) {
               ...form,
               phone: authMethod === 'phone' ? form.phone.trim() : '',
               email: authMethod === 'email' ? form.email.trim() : form.email,
-              otp: authMethod === 'phone' && !otpVerified ? otpCode.trim() : undefined,
-              otpToken: authMethod === 'phone' && otpVerified ? otpToken : undefined,
+              ...registerOtpProof,
               role,
               rememberMe,
             }
@@ -378,6 +447,12 @@ export default function AuthSection({ onAuthSuccess }) {
             )}
           </div>
         </div>
+
+        {requireOtp && otpError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+            {otpError}
+          </div>
+        )}
 
         {requireOtp && otpSent && !otpVerified && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
@@ -906,6 +981,8 @@ export default function AuthSection({ onAuthSuccess }) {
             </button>
           </form>
         )}
+        {/* Invisible reCAPTCHA mount for Firebase Phone Auth */}
+        <div id="fc-recaptcha-container" />
       </div>
     </div>
   );
