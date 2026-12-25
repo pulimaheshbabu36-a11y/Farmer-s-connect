@@ -22,6 +22,17 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(originalHash, 'hex'));
 }
 
+export function hashOtp(phone, purpose, otp) {
+  return crypto.createHmac('sha256', SECRET).update(`${phone}:${purpose}:${String(otp).trim()}`).digest('hex');
+}
+
+export function verifyOtpHash(phone, purpose, otp, expectedHash) {
+  if (!expectedHash) return false;
+  const actual = hashOtp(phone, purpose, otp);
+  if (actual.length !== expectedHash.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expectedHash, 'hex'));
+}
+
 export function signToken(payload, isAdmin = false, expiresInDays = 7) {
   const days = Number.isFinite(Number(expiresInDays)) && Number(expiresInDays) > 0 ? Number(expiresInDays) : 7;
   const data = {

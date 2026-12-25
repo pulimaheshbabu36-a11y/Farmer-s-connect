@@ -12,6 +12,8 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  ShieldCheck,
+  CheckCircle2,
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
@@ -67,6 +69,186 @@ export default function AuthSection({ onAuthSuccess }) {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpToken, setOtpToken] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [demoOtp, setDemoOtp] = useState('');
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    function renderPhoneOtpField(requireOtp) {
+    return (
+      <div className="space-y-2.5">
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-stone-700">{t('mobileNumber')}</label>
+            {requireOtp && otpVerified && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                <CheckCircle2 className="h-3 w-3" />
+                {t('mobileVerifiedBadge')}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+              <input
+                type="tel"
+                required
+                value={form.phone}
+                onChange={(e) => handlePhoneInputChange(e.target.value)}
+                placeholder="10-digit mobile number"
+                className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            {requireOtp && (
+              <button
+                type="button"
+                onClick={handleSendOtp}
+                disabled={otpSending || otpCooldown > 0 || !form.phone.trim()}
+                className="shrink-0 rounded-xl border border-emerald-700 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 transition"
+              >
+                {otpSending
+                  ? t('sendingOtp')
+                  : otpCooldown > 0
+                    ? `${t('resendOtpBtn')} (${otpCooldown}s)`
+                    : otpSent
+                      ? t('resendOtpBtn')
+                      : t('sendOtpBtn')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {requireOtp && otpSent && !otpVerified && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
+            <label className="block text-xs font-bold text-emerald-950">{t('enterOtpLabel')}</label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <ShieldCheck className="absolute left-3 top-2.5 h-4 w-4 text-emerald-600" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6-digit OTP"
+                  className="w-full rounded-xl border border-emerald-300 bg-white pl-9 pr-3 py-2 text-sm font-bold tracking-widest focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleVerifyOtp}
+                disabled={otpVerifying || otpCode.length !== 6}
+                className="shrink-0 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-50 transition"
+              >
+                {otpVerifying ? t('verifyingOtp') : t('verifyOtpBtn')}
+              </button>
+            </div>
+            {demoOtp && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                <span>Demo OTP: <strong className="tracking-wider">{demoOtp}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setOtpCode(demoOtp)}
+                  className="rounded bg-amber-200/80 px-2 py-0.5 font-bold text-amber-950 hover:bg-amber-300"
+                >
+                  Fill
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return () => clearTimeout(timer);
+  }, [otpCooldown]);
+
+  function resetOtpState(resetCooldown = false) {
+    setOtpCode('');
+    setOtpSent(false);
+    setOtpVerified(false);
+    setOtpToken('');
+    setDemoOtp('');
+    if (resetCooldown) setOtpCooldown(0);
+  }
+
+  function handlePhoneInputChange(nextPhone) {
+    setForm((prev) => ({ ...prev, phone: nextPhone }));
+    if (otpSent || otpVerified || otpCode || otpToken || demoOtp) {
+      resetOtpState(false);
+    }
+  }
+
+  async function handleSendOtp() {
+    setError('');
+    setInfoMsg('');
+    if (!form.phone.trim()) {
+      setError('Please enter your mobile number first.');
+      return;
+    }
+    const purpose = mode === 'forgot' ? 'reset_password' : 'register';
+    setOtpSending(true);
+    try {
+      const data = await apiFetch('/api/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: form.phone.trim(),
+          purpose,
+          role,
+        }),
+      });
+      setOtpSent(true);
+      setOtpVerified(false);
+      setOtpToken('');
+      setOtpCode('');
+      setDemoOtp(data.demoOtp || '');
+      setOtpCooldown(Number(data.retryAfterSeconds) || 45);
+      setInfoMsg(data.message || 'OTP sent to your mobile number.');
+    } catch (err) {
+      setError(err.message || 'Could not send OTP.');
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    setError('');
+    setInfoMsg('');
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setError('Please enter the 6-digit OTP.');
+      return;
+    }
+    const purpose = mode === 'forgot' ? 'reset_password' : 'register';
+    setOtpVerifying(true);
+    try {
+      const data = await apiFetch('/api/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: form.phone.trim(),
+          purpose,
+          otp: otpCode.trim(),
+        }),
+      });
+      setOtpVerified(true);
+      setOtpToken(data.otpToken || '');
+      setDemoOtp('');
+      setInfoMsg(data.message || 'Mobile number verified successfully!');
+    } catch (err) {
+      setError(err.message || 'OTP verification failed.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  }
 
   useEffect(() => {
     initFirebaseAuth().then(({ enabled }) => {
@@ -151,21 +333,27 @@ export default function AuthSection({ onAuthSuccess }) {
         await resetFirebasePassword(form.email.trim());
         setInfoMsg(`Reset link sent to ${form.email.trim()}.`);
       } else {
+        if (authMethod === 'phone' && !otpVerified && !/^\d{6}$/.test(otpCode.trim())) {
+          throw new Error('Please request and enter the 6-digit OTP sent to your mobile number.');
+        }
         if (form.newPassword !== form.confirmPassword) {
           throw new Error('Passwords do not match.');
         }
         const res = await apiFetch('/api/auth/reset-password', {
           method: 'POST',
           body: JSON.stringify({
-            phone: authMethod === 'phone' ? form.phone : undefined,
-            email: authMethod === 'email' ? form.email : undefined,
+            phone: authMethod === 'phone' ? form.phone.trim() : undefined,
+            email: authMethod === 'email' ? form.email.trim() : undefined,
             role,
-            verifyValue: form.verifyValue,
+            verifyValue: authMethod === 'email' ? form.verifyValue : undefined,
+            otp: authMethod === 'phone' && !otpVerified ? otpCode.trim() : undefined,
+            otpToken: authMethod === 'phone' && otpVerified ? otpToken : undefined,
             newPassword: form.newPassword,
           }),
         });
         setInfoMsg(res.message || 'Password updated.');
         setForm((prev) => ({ ...prev, password: '', newPassword: '', confirmPassword: '', verifyValue: '' }));
+        resetOtpState(true);
         setMode('login');
       }
     } catch (err) {
@@ -191,10 +379,25 @@ export default function AuthSection({ onAuthSuccess }) {
         return;
       }
 
+      if (mode === 'register' && authMethod === 'phone') {
+        if (!form.phone.trim()) throw new Error('Mobile number is required.');
+        if (!otpVerified && !/^\d{6}$/.test(otpCode.trim())) {
+          throw new Error('Please click "Send OTP" and enter the 6-digit OTP to verify your mobile number.');
+        }
+      }
+
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         mode === 'register'
-          ? { ...form, role, rememberMe }
+          ? {
+              ...form,
+              phone: authMethod === 'phone' ? form.phone.trim() : '',
+              email: authMethod === 'email' ? form.email.trim() : form.email,
+              otp: authMethod === 'phone' && !otpVerified ? otpCode.trim() : undefined,
+              otpToken: authMethod === 'phone' && otpVerified ? otpToken : undefined,
+              role,
+              rememberMe,
+            }
           : {
               phone: authMethod === 'phone' ? form.phone : undefined,
               email: authMethod === 'email' ? form.email : undefined,
@@ -214,6 +417,94 @@ export default function AuthSection({ onAuthSuccess }) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function renderPhoneOtpField(requireOtp) {
+    return (
+      <div className="space-y-2.5">
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-stone-700">{t('mobileNumber')}</label>
+            {requireOtp && otpVerified && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                <CheckCircle2 className="h-3 w-3" />
+                {t('mobileVerifiedBadge')}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+              <input
+                type="tel"
+                required
+                value={form.phone}
+                onChange={(e) => handlePhoneInputChange(e.target.value)}
+                placeholder="10-digit mobile number"
+                className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            {requireOtp && (
+              <button
+                type="button"
+                onClick={handleSendOtp}
+                disabled={otpSending || otpCooldown > 0 || !form.phone.trim()}
+                className="shrink-0 rounded-xl border border-emerald-700 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 transition"
+              >
+                {otpSending
+                  ? t('sendingOtp')
+                  : otpCooldown > 0
+                    ? `${t('resendOtpBtn')} (${otpCooldown}s)`
+                    : otpSent
+                      ? t('resendOtpBtn')
+                      : t('sendOtpBtn')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {requireOtp && otpSent && !otpVerified && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
+            <label className="block text-xs font-bold text-emerald-950">{t('enterOtpLabel')}</label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <ShieldCheck className="absolute left-3 top-2.5 h-4 w-4 text-emerald-600" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6-digit OTP"
+                  className="w-full rounded-xl border border-emerald-300 bg-white pl-9 pr-3 py-2 text-sm font-bold tracking-widest focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleVerifyOtp}
+                disabled={otpVerifying || otpCode.length !== 6}
+                className="shrink-0 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-50 transition"
+              >
+                {otpVerifying ? t('verifyingOtp') : t('verifyOtpBtn')}
+              </button>
+            </div>
+            {demoOtp && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                <span>Demo OTP: <strong className="tracking-wider">{demoOtp}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setOtpCode(demoOtp)}
+                  className="rounded bg-amber-200/80 px-2 py-0.5 font-bold text-amber-950 hover:bg-amber-300"
+                >
+                  Fill
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -304,7 +595,95 @@ export default function AuthSection({ onAuthSuccess }) {
             ['merchant', 'Merchant', ShoppingBag],
           ].map(([id, label, Icon]) => {
             const active = role === id;
-            return (
+            function renderPhoneOtpField(requireOtp) {
+    return (
+      <div className="space-y-2.5">
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-stone-700">{t('mobileNumber')}</label>
+            {requireOtp && otpVerified && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                <CheckCircle2 className="h-3 w-3" />
+                {t('mobileVerifiedBadge')}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+              <input
+                type="tel"
+                required
+                value={form.phone}
+                onChange={(e) => handlePhoneInputChange(e.target.value)}
+                placeholder="10-digit mobile number"
+                className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            {requireOtp && (
+              <button
+                type="button"
+                onClick={handleSendOtp}
+                disabled={otpSending || otpCooldown > 0 || !form.phone.trim()}
+                className="shrink-0 rounded-xl border border-emerald-700 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 transition"
+              >
+                {otpSending
+                  ? t('sendingOtp')
+                  : otpCooldown > 0
+                    ? `${t('resendOtpBtn')} (${otpCooldown}s)`
+                    : otpSent
+                      ? t('resendOtpBtn')
+                      : t('sendOtpBtn')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {requireOtp && otpSent && !otpVerified && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
+            <label className="block text-xs font-bold text-emerald-950">{t('enterOtpLabel')}</label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <ShieldCheck className="absolute left-3 top-2.5 h-4 w-4 text-emerald-600" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6-digit OTP"
+                  className="w-full rounded-xl border border-emerald-300 bg-white pl-9 pr-3 py-2 text-sm font-bold tracking-widest focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleVerifyOtp}
+                disabled={otpVerifying || otpCode.length !== 6}
+                className="shrink-0 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-50 transition"
+              >
+                {otpVerifying ? t('verifyingOtp') : t('verifyOtpBtn')}
+              </button>
+            </div>
+            {demoOtp && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                <span>Demo OTP: <strong className="tracking-wider">{demoOtp}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setOtpCode(demoOtp)}
+                  className="rounded bg-amber-200/80 px-2 py-0.5 font-bold text-amber-950 hover:bg-amber-300"
+                >
+                  Fill
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
               <button
                 key={id}
                 type="button"
@@ -341,6 +720,7 @@ export default function AuthSection({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setMode('login');
+                resetOtpState(true);
                 setError('');
                 setInfoMsg('');
               }}
@@ -354,6 +734,7 @@ export default function AuthSection({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setMode('register');
+                resetOtpState(true);
                 setError('');
                 setInfoMsg('');
               }}
@@ -390,6 +771,7 @@ export default function AuthSection({ onAuthSuccess }) {
             type="button"
             onClick={() => {
               setAuthMethod('phone');
+              resetOtpState(true);
               setError('');
               setInfoMsg('');
             }}
@@ -406,6 +788,7 @@ export default function AuthSection({ onAuthSuccess }) {
             type="button"
             onClick={() => {
               setAuthMethod('email');
+              resetOtpState(true);
               setError('');
               setInfoMsg('');
             }}
@@ -440,51 +823,40 @@ export default function AuthSection({ onAuthSuccess }) {
             ) : (
               <>
                 {authMethod === 'phone' ? (
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileNumber')}</label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                      <input
-                        type="tel"
-                        required
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder="10-digit mobile number"
-                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
+                  renderPhoneOtpField(true)
                 ) : (
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailAddress')}</label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                      <input
-                        type="email"
-                        required
-                        value={form.email}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
-                        placeholder="name@example.com"
-                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                      />
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailAddress')}</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="email"
+                          required
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="name@example.com"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
                     </div>
-                  </div>
-                )}
 
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
-                  <div className="relative">
-                    <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                    <input
-                      type="text"
-                      required
-                      value={form.verifyValue}
-                      onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
-                      placeholder="Full name"
-                      className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
+                      <div className="relative">
+                        <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                        <input
+                          type="text"
+                          required
+                          value={form.verifyValue}
+                          onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
+                          placeholder="Full name"
+                          className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">New Password *</label>
@@ -536,6 +908,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 type="button"
                 onClick={() => {
                   setMode('login');
+                  resetOtpState(true);
                   setError('');
                   setInfoMsg('');
                 }}
@@ -568,6 +941,7 @@ export default function AuthSection({ onAuthSuccess }) {
                   onClick={() => {
                     clearRememberedAccount();
                     setRememberedAccount(null);
+                    resetOtpState(true);
                     setForm((prev) => ({ ...prev, phone: '', email: '', password: '' }));
                   }}
                   className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-bold text-emerald-800"
@@ -595,20 +969,7 @@ export default function AuthSection({ onAuthSuccess }) {
             )}
 
             {authMethod === 'phone' ? (
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileNumber')}</label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                  <input
-                    type="tel"
-                    required
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="10-digit mobile number"
-                    className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
-              </div>
+              renderPhoneOtpField(mode === 'register')
             ) : (
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailAddress')}</label>
@@ -634,6 +995,7 @@ export default function AuthSection({ onAuthSuccess }) {
                     type="button"
                     onClick={() => {
                       setMode('forgot');
+                      resetOtpState(true);
                       setError('');
                       setInfoMsg('');
                     }}
