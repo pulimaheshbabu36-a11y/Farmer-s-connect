@@ -1,7 +1,6 @@
 /**
  * Mobile phone normalization and SMS OTP delivery for Farmer's Connect.
- * Supports Twilio, Fast2SMS, and MSG91 via environment variables,
- * with a transparent local/demo fallback when no SMS provider is configured.
+ * Supports Twilio, Fast2SMS, and MSG91 via environment variables.
  */
 
 export function normalizePhoneNumber(rawPhone) {
@@ -47,7 +46,7 @@ export function getConfiguredSmsProvider() {
   if (process.env.MSG91_AUTH_KEY && process.env.MSG91_TEMPLATE_ID) {
     return 'msg91';
   }
-  return 'demo';
+  return null;
 }
 
 export async function sendOtpSms({ dbPhone, e164Phone, national, otp, purpose }) {
@@ -159,10 +158,7 @@ export async function sendOtpSms({ dbPhone, e164Phone, national, otp, purpose })
     return { sent: true, provider: 'msg91', messageId: data.request_id || '' };
   }
 
-  // 4. Demo / Local Dev fallback when no SMS provider env vars are configured
-  if (process.env.SMS_DEMO_FALLBACK === 'false') {
-    throw new Error('SMS gateway is not configured. Set TWILIO_*, FAST2SMS_API_KEY, or MSG91_AUTH_KEY.');
-  }
-  console.log(`[Farmer's Connect SMS Demo OTP] (${purpose}) ${e164Phone} -> ${otp}`);
-  return { sent: false, provider: 'demo', demoOtp: otp };
+  throw new Error(
+    'SMS gateway is not configured on the server. Set FAST2SMS_API_KEY, TWILIO_*, or MSG91_* environment variables to send real SMS OTPs.'
+  );
 }

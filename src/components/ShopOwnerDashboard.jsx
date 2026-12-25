@@ -21,10 +21,11 @@ import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { useBackHandler, useTabHistory } from '../backNav';
 
 export default function ShopOwnerDashboard({ user, navSignal }) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState('inventory'); // 'inventory' | 'profile' | 'inquiries'
+  const [tab, setTab, , replaceTab] = useTabHistory('inventory'); // 'inventory' | 'profile' | 'inquiries' | 'equipment'
   const [shop, setShop] = useState(null);
   const [products, setProducts] = useState([]);
   const [inquiries, setInquiries] = useState([]);
@@ -71,6 +72,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
 
   // Add Product state
   const [showScanner, setShowScanner] = useState(false);
+  useBackHandler(showScanner, () => setShowScanner(false));
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
   const [productForm, setProductForm] = useState(() => emptyProductForm());
   const [editingId, setEditingId] = useState(null);
@@ -110,7 +112,7 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
           photos: data.shop.photos || [],
         });
       } else {
-        setTab('profile');
+        replaceTab('profile');
       }
     } catch (err) {
       setError(err.message);

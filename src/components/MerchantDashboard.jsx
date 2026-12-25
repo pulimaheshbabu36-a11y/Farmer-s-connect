@@ -18,6 +18,7 @@ import { CROP_CATEGORIES, getCropCategoryMeta } from '../cropCatalog';
 import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
 import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
+import { useBackHandler, useTabHistory } from '../backNav';
 
 const OFFER_STATUS_META = {
   new: { label: 'Sent — Waiting Farmer Reply', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
@@ -29,7 +30,7 @@ const OFFER_STATUS_META = {
 };
 
 export default function MerchantDashboard({ user, navSignal }) {
-  const [tab, setTab] = useState('yields'); // 'yields' | 'my_offers' | 'equipment'
+  const [tab, setTab] = useTabHistory('yields'); // 'yields' | 'my_offers' | 'equipment'
   const [cropCategory, setCropCategory] = useState('');
   const [varietyFilter, setVarietyFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -40,6 +41,7 @@ export default function MerchantDashboard({ user, navSignal }) {
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedYield, setSelectedYield] = useState(null);
+  useBackHandler(Boolean(selectedYield), () => setSelectedYield(null));
   const [offerQty, setOfferQty] = useState(10);
   const [offerPrice, setOfferPrice] = useState('');
   const [needsTransport, setNeedsTransport] = useState(true);

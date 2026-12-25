@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
+import { useBackHandler } from '../backNav';
 
 const SOUND_PREF_KEY = 'fc_notif_sound';
 
@@ -106,6 +107,7 @@ export default function NotificationCenter({
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
+  useBackHandler(open, () => setOpen(false));
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [liveToast, setLiveToast] = useState(null);

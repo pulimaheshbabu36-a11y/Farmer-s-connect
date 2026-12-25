@@ -14,6 +14,7 @@ import FeedbackModal from './components/FeedbackModal';
 import AIGuideWidget from './components/AIGuideWidget';
 import NotificationCenter from './components/NotificationCenter';
 import FarmingBackdrop from './components/FarmingBackdrop';
+import { useBackHandler } from './backNav';
 
 function AppContent() {
   const { lang, setLang, t } = useLanguage();
@@ -190,6 +191,19 @@ function AppContent() {
     setToken(adminPortalPreview.savedToken || '');
     setAdminPortalPreview(null);
   }
+
+  function closeAdminGate() {
+    setShowAdminGate(false);
+    if (window.location.hash === '#owner-access') {
+      history.replaceState(window.history.state, '', window.location.pathname);
+    }
+  }
+
+  useBackHandler(showInstallHint, () => setShowInstallHint(false));
+  useBackHandler(showFeedbackModal && Boolean(user) && !adminSession, () => setShowFeedbackModal(false));
+  useBackHandler(showAiGuide && !adminSession && !siteStatus.maintenance_mode, () => setShowAiGuide(false));
+  useBackHandler(showAdminGate, closeAdminGate);
+  useBackHandler(Boolean(adminSession && adminPortalPreview), handleExitAdminPortalPreview);
 
   async function switchAdminPortalRole(role) {
     if (!adminSession?.token) return;
@@ -502,12 +516,7 @@ function AppContent() {
 
       {showAdminGate && (
         <PrivateAdminModal
-          onClose={() => {
-            setShowAdminGate(false);
-            if (window.location.hash === '#owner-access') {
-              history.replaceState(null, '', window.location.pathname);
-            }
-          }}
+          onClose={closeAdminGate}
           onAdminSuccess={(token, adminUser) => {
             setShowAdminGate(false);
             setAdminSession({ token, user: adminUser });

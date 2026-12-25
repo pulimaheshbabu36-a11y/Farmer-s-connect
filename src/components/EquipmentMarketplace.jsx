@@ -16,6 +16,7 @@ import {
 import { apiFetch, uploadMediaToServer } from '../api';
 import { EQUIPMENT_CATEGORIES, getEquipmentCategoryMeta } from '../cropCatalog';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { useBackHandler } from '../backNav';
 
 export default function EquipmentMarketplace({ user, location }) {
   const [items, setItems] = useState([]);
@@ -28,6 +29,9 @@ export default function EquipmentMarketplace({ user, location }) {
   const [conditionFilter, setConditionFilter] = useState(''); // '' | 'first_hand' | 'second_hand'
   const [search, setSearch] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);
+
+  useBackHandler(showPostForm, () => setShowPostForm(false));
+  useBackHandler(Boolean(selectedItem), () => setSelectedItem(null));
   const [buyQty, setBuyQty] = useState(1);
   const [offerPrice, setOfferPrice] = useState('');
   const [buyMessage, setBuyMessage] = useState('');

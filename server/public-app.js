@@ -357,11 +357,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         provider: smsResult.provider,
         expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
         retryAfterSeconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
-        message:
-          smsResult.provider === 'demo'
-            ? `OTP generated for ${norm.e164Phone} (SMS gateway not configured — use demo OTP below).`
-            : `6-digit OTP sent via SMS to ${norm.e164Phone}.`,
-        ...(smsResult.demoOtp ? { demoOtp: smsResult.demoOtp } : {}),
+        message: `6-digit OTP sent via SMS to ${norm.e164Phone}.`,
       });
     })
   );

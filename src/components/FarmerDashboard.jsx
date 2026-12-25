@@ -40,6 +40,7 @@ import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
 import FarmAiIcon from './FarmAiIcon';
 import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
+import { useBackHandler, useBackStack } from '../backNav';
 
 const CATEGORY_ICONS = {
   fertilizers: Sprout,
@@ -108,15 +109,22 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
   const { t } = useLanguage();
   const favStorageKey = `fc_fav_shops_${user?.id || 'guest'}`;
 
-  const [page, setPage] = useState(() => {
+  const [pageStack, setPageStack] = useState(() => {
     const initial = sessionStorage.getItem('fc_open_farmer_tab');
     if (initial) {
       sessionStorage.removeItem('fc_open_farmer_tab');
-      return initial;
+      return initial === 'hub'
+        ? [{ page: 'hub', shopId: null }]
+        : [{ page: 'hub', shopId: null }, { page: initial, shopId: null }];
     }
     const fromHash = parseFarmerHash();
-    return fromHash ? fromHash.page : 'hub';
+    if (fromHash && fromHash.page !== 'hub') {
+      return [{ page: 'hub', shopId: null }, fromHash];
+    }
+    return [{ page: 'hub', shopId: null }];
   });
+  const currentNav = pageStack[pageStack.length - 1];
+  const page = currentNav.page;
 
   const [favoriteShopIds, setFavoriteShopIds] = useState(() => {
     try {
@@ -173,39 +181,37 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     });
   }
 
-  function navigateTo(nextPage, { shopId = null, replaceHash = false } = {}) {
-    setPage(nextPage);
-    if (typeof window !== 'undefined') {
-      const targetHash = shopId ? `#farmer-shop-${shopId}` : `#farmer-${nextPage}`;
-      if (window.location.hash !== targetHash && window.location.hash !== '#owner-access') {
-        if (replaceHash) {
-          window.history.replaceState(null, '', targetHash);
-        } else {
-          window.history.pushState(null, '', targetHash);
-        }
+  function navigateTo(nextPage, { shopId = null } = {}) {
+    setPageStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top.page === nextPage && (top.shopId || null) === (shopId || null)) {
+        return prev;
       }
+      if (nextPage === 'hub') {
+        return [{ page: 'hub', shopId: null }];
+      }
+      return [...prev, { page: nextPage, shopId: shopId || null }];
+    });
+    if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
-  useEffect(() => {
-    const fromHash = parseFarmerHash();
-    if (fromHash?.page === 'shop_detail' && fromHash.shopId) {
-      openShopDetails(fromHash.shopId, { skipPushHash: true });
+  function goBackPage() {
+    setPageStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    const onHashChange = () => {
-      if (window.location.hash === '#owner-access') return;
-      const parsed = parseFarmerHash();
-      if (!parsed) return;
-      if (parsed.page === 'shop_detail' && parsed.shopId) {
-        openShopDetails(parsed.shopId, { skipPushHash: true });
-      } else {
-        setPage(parsed.page);
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }
+
+  useBackStack(pageStack.length - 1, goBackPage);
+  useBackHandler(Boolean(selectedProduct), () => setSelectedProduct(null));
+
+  useEffect(() => {
+    if (currentNav.page === 'shop_detail' && currentNav.shopId && activeShopDetail?.shop?.id !== currentNav.shopId) {
+      fetchShopDetails(currentNav.shopId);
+    }
+  }, [currentNav.page, currentNav.shopId]);
 
   useEffect(() => {
     loadAll();
@@ -260,12 +266,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     saveActiveLocation(nextLoc, { syncProfile: true });
   }
 
-  async function openShopDetails(shopId, { skipPushHash = false } = {}) {
+  async function fetchShopDetails(shopId) {
     setShopDetailLoading(true);
     setShopDetailCatFilter('all');
     setShopDetailSearch('');
-    if (!skipPushHash) navigateTo('shop_detail', { shopId });
-    else setPage('shop_detail');
     try {
       const res = await apiFetch(`/api/farmer/shops/${shopId}?lat=${location.lat}&lng=${location.lng}`);
       setActiveShopDetail(res);
@@ -274,6 +278,11 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
     } finally {
       setShopDetailLoading(false);
     }
+  }
+
+  async function openShopDetails(shopId) {
+    navigateTo('shop_detail', { shopId });
+    await fetchShopDetails(shopId);
   }
 
   async function openProductDetails(productId) {
@@ -355,7 +364,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => navigateTo(page === 'shop_detail' ? 'shops' : 'hub')}
+              onClick={goBackPage}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur px-3 py-2 text-xs font-extrabold text-white transition shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />

@@ -28,6 +28,7 @@ import {
 import { compressImageFile } from '../api';
 import NotificationCenter from './NotificationCenter';
 import { AdminYieldsSection, AdminEquipmentSection } from './AdminMarketplacePanel';
+import { useBackHandler, useTabHistory } from '../backNav';
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -39,7 +40,7 @@ function readFileAsDataUrl(file) {
 }
 
 export default function AdminDashboard({ adminToken, adminUser, onLogout, onSiteSettingsChanged, onAccessPortal }) {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useTabHistory('overview');
   const [overview, setOverview] = useState(null);
   const [shops, setShops] = useState([]);
   const [products, setProducts] = useState([]);
@@ -62,6 +63,10 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   const [editingShop, setEditingShop] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
+
+  useBackHandler(Boolean(editingShop), () => setEditingShop(null));
+  useBackHandler(Boolean(editingProduct), () => setEditingProduct(null));
+  useBackHandler(Boolean(editingUser), () => setEditingUser(null));
 
   const [catForm, setCatForm] = useState({
     barcode: '',

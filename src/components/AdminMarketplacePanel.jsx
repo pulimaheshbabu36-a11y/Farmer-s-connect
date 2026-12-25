@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { EQUIPMENT_CATEGORIES, getEquipmentCategoryMeta, YIELD_UNITS } from '../cropCatalog';
+import { useBackHandler } from '../backNav';
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -25,6 +26,7 @@ function readFileAsDataUrl(file) {
 export function AdminYieldsSection({ yields, yieldOffers, adminApi, uploadAdminImage, refreshAll, flash }) {
   const [editingYield, setEditingYield] = useState(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  useBackHandler(Boolean(editingYield), () => setEditingYield(null));
 
   async function uploadAdminVideo(file) {
     if (file.size > 3 * 1024 * 1024) {
@@ -329,6 +331,7 @@ export function AdminYieldsSection({ yields, yieldOffers, adminApi, uploadAdminI
 export function AdminEquipmentSection({ equipment, equipmentInquiries, adminApi, uploadAdminImage, refreshAll, flash }) {
   const [editingEq, setEditingEq] = useState(null); // null or item (id: null for new)
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  useBackHandler(Boolean(editingEq), () => setEditingEq(null));
 
   async function uploadAdminVideo(file) {
     if (file.size > 3 * 1024 * 1024) {
