@@ -22,21 +22,90 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(originalHash, 'hex'));
 }
 
-export function normalizePhoneNumber(rawPhone) {
+const BLOCKED_FAKE_PHONES = new Set([
+  '9876543210',
+  '0123456789',
+  '1234567890',
+  '6789012345',
+  '9999999999',
+  '8888888888',
+  '7777777777',
+  '6666666666',
+  '9898989898',
+  '9090909090',
+  '8080808080',
+  '7070707070',
+  '6060606060',
+  '9988776655',
+  '9123456789',
+]);
+
+function isFakeIndianMobilePattern(tenDigits) {
+  if (!/^[6-9]\d{9}$/.test(tenDigits)) return true;
+  if (BLOCKED_FAKE_PHONES.has(tenDigits)) return true;
+  if (/^(\d)\1{9}$/.test(tenDigits)) return true;
+  if (/^(\d{2})\1{4}$/.test(tenDigits)) return true;
+  if (/^(\d{5})\1$/.test(tenDigits)) return true;
+  return false;
+}
+
+export function normalizePhoneNumber(rawPhone, { strict = false } = {}) {
   const stripped = String(rawPhone || '').replace(/[\s\-().]/g, '').trim();
   if (!stripped || stripped.toLowerCase().startsWith('email:')) {
-    return { valid: false, error: 'Please enter a valid 10-digit mobile number.' };
+    return { valid: false, error: 'Please enter a valid 10-digit Indian mobile number.' };
   }
 
   let match;
-  if ((match = stripped.match(/^\+91(\d{10})$/))) return { valid: true, dbPhone: match[1] };
-  if ((match = stripped.match(/^91(\d{10})$/))) return { valid: true, dbPhone: match[1] };
-  if ((match = stripped.match(/^0(\d{10})$/))) return { valid: true, dbPhone: match[1] };
-  if ((match = stripped.match(/^(\d{10})$/))) return { valid: true, dbPhone: match[1] };
-  if ((match = stripped.match(/^\+(\d{8,15})$/))) return { valid: true, dbPhone: `+${match[1]}` };
-  if (stripped.length >= 8) return { valid: true, dbPhone: stripped };
+  let dbPhone = '';
+  if ((match = stripped.match(/^\+91(\d{10})$/))) dbPhone = match[1];
+  else if ((match = stripped.match(/^91(\d{10})$/))) dbPhone = match[1];
+  else if ((match = stripped.match(/^0(\d{10})$/))) dbPhone = match[1];
+  else if ((match = stripped.match(/^(\d{10})$/))) dbPhone = match[1];
 
-  return { valid: false, error: 'Please enter a valid contact phone number.' };
+  if (dbPhone) {
+    if (strict && isFakeIndianMobilePattern(dbPhone)) {
+      return {
+        valid: false,
+        error: 'Please enter a real 10-digit Indian mobile number starting with 6, 7, 8, or 9 (fake/test numbers are blocked).',
+      };
+    }
+    if (!strict && !/^[6-9]\d{9}$/.test(dbPhone)) {
+      return { valid: false, error: 'Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.' };
+    }
+    return { valid: true, dbPhone };
+  }
+
+  if (!strict && (match = stripped.match(/^\+(\d{8,15})$/))) {
+    return { valid: true, dbPhone: `+${match[1]}` };
+  }
+
+  return {
+    valid: false,
+    error: 'Please enter a valid 10-digit Indian mobile number (starting with 6, 7, 8, or 9).',
+  };
+}
+
+export function signChallengeToken(payload) {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(`challenge:${encoded}`).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyChallengeToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', SECRET).update(`challenge:${encoded}`).digest('base64url');
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+  try {
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export function hashChallengeAnswer(nonce, answer) {
+  return crypto.createHmac('sha256', SECRET).update(`${nonce}:${String(answer || '').trim()}`).digest('hex');
 }
 
 export function signToken(payload, isAdmin = false, expiresInDays = 7) {

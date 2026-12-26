@@ -4,7 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db.js';
-import { hashPassword, verifyPassword, normalizePhoneNumber, signToken, verifyToken, extractBearer, verifyFirebaseIdToken } from './auth.js';
+import {
+  hashPassword,
+  verifyPassword,
+  normalizePhoneNumber,
+  signChallengeToken,
+  verifyChallengeToken,
+  hashChallengeAnswer,
+  signToken,
+  verifyToken,
+  extractBearer,
+  verifyFirebaseIdToken,
+} from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
@@ -87,6 +98,151 @@ function requireUser(roles = []) {
     req.user = user;
     next();
   });
+}
+
+const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000;
+const CHALLENGE_MIN_FILL_MS = 700;
+const AUTH_MAX_FAILURES = 5;
+const AUTH_LOCKOUT_MS = 5 * 60 * 1000;
+const FAKE_NAMES = new Set(['test', 'testing', 'asdf', 'qwerty', 'admin', 'fake', 'user', 'demo', 'null', 'undefined', 'abcd', 'aaaa', 'xxxx']);
+
+function getClientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.ip || 'unknown';
+}
+
+function validateRealPersonName(name) {
+  const clean = String(name || '').trim();
+  if (clean.length < 2 || clean.length > 80) {
+    return { valid: false, error: 'Please enter your real full name (at least 2 letters).' };
+  }
+  const letters = clean.match(/\p{L}/gu) || [];
+  if (letters.length < 2) {
+    return { valid: false, error: 'Full name must contain letters, not just numbers or symbols.' };
+  }
+  if (FAKE_NAMES.has(clean.toLowerCase())) {
+    return { valid: false, error: 'Please enter your real full name (placeholder names are not allowed).' };
+  }
+  return { valid: true, name: clean };
+}
+
+function buildCaptchaSvgDataUrl(code) {
+  const palette = ['#065f46', '#92400e', '#1e3a8a', '#166534'];
+  const digits = String(code).split('').map((ch, idx) => {
+    const x = 22 + idx * 30 + crypto.randomInt(-2, 3);
+    const y = 31 + crypto.randomInt(-4, 5);
+    const rot = crypto.randomInt(-14, 15);
+    const color = palette[(idx + crypto.randomInt(0, 4)) % palette.length];
+    return `<text x="${x}" y="${y}" transform="rotate(${rot} ${x} ${y})" font-family="ui-monospace,Consolas,monospace" font-size="25" font-weight="800" fill="${color}">${ch}</text>`;
+  });
+  const lines = [0, 1, 2].map(() => {
+    const y1 = crypto.randomInt(8, 38);
+    const y2 = crypto.randomInt(8, 38);
+    const cy = crypto.randomInt(6, 40);
+    return `<path d="M 4 ${y1} Q 72 ${cy} 140 ${y2}" stroke="#10b981" stroke-opacity="0.35" stroke-width="1.6" fill="none" />`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="44" viewBox="0 0 144 44"><rect width="144" height="44" rx="10" fill="#ecfdf5" />${lines.join('')}${digits.join('')}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+}
+
+async function checkAuthRateLimit(bucketKey) {
+  const row = await dbGet(`SELECT failures, locked_until FROM auth_rate_limits WHERE bucket_key = ?`, [bucketKey]);
+  if (row?.locked_until && new Date(row.locked_until).getTime() > Date.now()) {
+    const mins = Math.max(1, Math.ceil((new Date(row.locked_until).getTime() - Date.now()) / 60000));
+    const err = new Error(`Too many failed attempts. Please wait ${mins} minute(s) and try again.`);
+    err.status = 429;
+    throw err;
+  }
+}
+
+async function recordAuthFailure(bucketKey) {
+  const nowIso = new Date().toISOString();
+  const row = await dbGet(`SELECT failures, locked_until FROM auth_rate_limits WHERE bucket_key = ?`, [bucketKey]);
+  const currentlyLocked = row?.locked_until && new Date(row.locked_until).getTime() > Date.now();
+  const prevFailures = currentlyLocked ? Number(row.failures || 0) : row?.locked_until ? 0 : Number(row?.failures || 0);
+  const nextFailures = prevFailures + 1;
+  const lockedUntil = nextFailures >= AUTH_MAX_FAILURES ? new Date(Date.now() + AUTH_LOCKOUT_MS).toISOString() : null;
+  if (row) {
+    await dbRun(`UPDATE auth_rate_limits SET failures = ?, locked_until = ?, updated_at = ? WHERE bucket_key = ?`, [
+      nextFailures,
+      lockedUntil,
+      nowIso,
+      bucketKey,
+    ]);
+  } else {
+    await dbRun(`INSERT INTO auth_rate_limits (bucket_key, failures, locked_until, updated_at) VALUES (?, ?, ?, ?)`, [
+      bucketKey,
+      nextFailures,
+      lockedUntil,
+      nowIso,
+    ]);
+  }
+}
+
+async function clearAuthFailure(bucketKey) {
+  await dbRun(`DELETE FROM auth_rate_limits WHERE bucket_key = ?`, [bucketKey]).catch(() => {});
+}
+
+async function verifyHumanChallenge(req, { challengeToken, challengeAnswer, website }) {
+  if (website && String(website).trim() !== '') {
+    const err = new Error('Automated submission blocked.');
+    err.status = 400;
+    throw err;
+  }
+  const ipBucket = `ip:${getClientIp(req)}`;
+  await checkAuthRateLimit(ipBucket);
+
+  const payload = verifyChallengeToken(challengeToken);
+  if (!payload || !payload.nonce || !payload.answerHash || !payload.exp) {
+    await recordAuthFailure(ipBucket);
+    const err = new Error('Security verification expired. Please refresh the 4-digit code and try again.');
+    err.status = 400;
+    throw err;
+  }
+  if (Number(payload.exp) <= Date.now()) {
+    const err = new Error('Security code expired. Please tap New Code and try again.');
+    err.status = 400;
+    throw err;
+  }
+  if (Date.now() - Number(payload.iat || 0) < CHALLENGE_MIN_FILL_MS) {
+    await recordAuthFailure(ipBucket);
+    const err = new Error('Please wait a moment and enter the 4-digit security code.');
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanAnswer = String(challengeAnswer || '').replace(/\s+/g, '').trim();
+  if (!/^\d{4}$/.test(cleanAnswer)) {
+    const err = new Error('Please enter the 4-digit security code shown above.');
+    err.status = 400;
+    throw err;
+  }
+
+  const actualHash = hashChallengeAnswer(payload.nonce, cleanAnswer);
+  const expectedHash = String(payload.answerHash);
+  if (
+    actualHash.length !== expectedHash.length ||
+    !crypto.timingSafeEqual(Buffer.from(actualHash, 'hex'), Buffer.from(expectedHash, 'hex'))
+  ) {
+    await recordAuthFailure(ipBucket);
+    const err = new Error('Incorrect 4-digit security code. Please check the image and try again.');
+    err.status = 400;
+    throw err;
+  }
+
+  const alreadyUsed = await dbGet(`SELECT nonce FROM auth_challenges WHERE nonce = ?`, [payload.nonce]);
+  if (alreadyUsed) {
+    const err = new Error('Security code was already used. Please tap New Code and try again.');
+    err.status = 400;
+    throw err;
+  }
+  const nowIso = new Date().toISOString();
+  await dbRun(`INSERT INTO auth_challenges (nonce, expires_at, used_at) VALUES (?, ?, ?)`, [
+    payload.nonce,
+    new Date(Number(payload.exp)).toISOString(),
+    nowIso,
+  ]);
+  await dbRun(`DELETE FROM auth_challenges WHERE expires_at < ?`, [nowIso]).catch(() => {});
 }
 
 export function createPublicApp({ isServerless = false } = {}) {
@@ -184,6 +340,26 @@ export function createPublicApp({ isServerless = false } = {}) {
     });
   });
 
+  // Public Security Verification Challenge (4-digit SVG code)
+  app.get('/api/auth/challenge', (_req, res) => {
+    const code = String(crypto.randomInt(1000, 10000));
+    const nonce = crypto.randomBytes(12).toString('hex');
+    const iat = Date.now();
+    const exp = iat + CHALLENGE_EXPIRY_MS;
+    const challengeToken = signChallengeToken({
+      nonce,
+      answerHash: hashChallengeAnswer(nonce, code),
+      iat,
+      exp,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      challengeToken,
+      imageDataUrl: buildCaptchaSvgDataUrl(code),
+      expiresInSeconds: Math.floor(CHALLENGE_EXPIRY_MS / 1000),
+    });
+  });
+
   // Check maintenance mode for non-status APIs
   app.use(
     '/api',
@@ -192,6 +368,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         req.path === '/health' ||
         req.path === '/site-status' ||
         req.path === '/auth/firebase-config' ||
+        req.path === '/auth/challenge' ||
         req.path.startsWith('/photos/')
       ) {
         return next();
@@ -211,7 +388,27 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/register',
     wrap(async (req, res) => {
-      const { role, name, phone, email, password, location_name, latitude, longitude, rememberMe } = req.body || {};
+      const {
+        role,
+        name,
+        phone,
+        email,
+        password,
+        location_name,
+        latitude,
+        longitude,
+        rememberMe,
+        challengeToken,
+        challengeAnswer,
+        website,
+      } = req.body || {};
+
+      try {
+        await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+
       if (!['farmer', 'shop_owner', 'merchant'].includes(role)) {
         return res.status(400).json({ error: 'Role must be farmer, shop_owner, or merchant.' });
       }
@@ -221,14 +418,25 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(400).json({ error: 'Name, password, and either mobile number or email are required.' });
       }
 
+      const nameCheck = validateRealPersonName(name);
+      if (!nameCheck.valid) {
+        return res.status(400).json({ error: nameCheck.error });
+      }
+      if (String(password).length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+      }
+
       let finalPhone = '';
       if (rawPhone) {
-        const norm = normalizePhoneNumber(rawPhone);
+        const norm = normalizePhoneNumber(rawPhone, { strict: true });
         if (!norm.valid) {
           return res.status(400).json({ error: norm.error });
         }
         finalPhone = norm.dbPhone;
       } else {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+          return res.status(400).json({ error: 'Please enter a valid email address.' });
+        }
         finalPhone = `email:${cleanEmail}`;
       }
 
@@ -252,7 +460,7 @@ export function createPublicApp({ isServerless = false } = {}) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
         [
           role,
-          String(name).trim(),
+          nameCheck.name,
           finalPhone,
           cleanEmail || null,
           hashPassword(String(password)),
@@ -262,6 +470,8 @@ export function createPublicApp({ isServerless = false } = {}) {
           now,
         ]
       );
+
+      await clearAuthFailure(`ip:${getClientIp(req)}`);
 
       const user = await dbGet(
         `SELECT id, role, name, phone, email, location_name, latitude, longitude, status, created_at FROM users WHERE id = ?`,
@@ -285,18 +495,38 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/login',
     wrap(async (req, res) => {
-      const { phone, email, password, role, rememberMe } = req.body || {};
+      const { phone, email, password, role, rememberMe, challengeToken, challengeAnswer, website } = req.body || {};
+
+      try {
+        await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+
       const rawPhone = phone ? String(phone).replace(/\s+/g, '') : '';
-      const normPhone = rawPhone ? normalizePhoneNumber(rawPhone) : { valid: false };
-      const cleanPhone = normPhone.valid ? normPhone.dbPhone : rawPhone;
+      const normPhone = rawPhone ? normalizePhoneNumber(rawPhone, { strict: false }) : { valid: false };
+      if (rawPhone && !normPhone.valid) {
+        return res.status(400).json({ error: normPhone.error });
+      }
+      const cleanPhone = normPhone.valid ? normPhone.dbPhone : '';
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
       if ((!cleanPhone && !cleanEmail) || !password) {
         return res.status(400).json({ error: 'Mobile number or email and password are required.' });
       }
+
+      const accountBucket = `acct:${cleanEmail || cleanPhone}`;
+      try {
+        await checkAuthRateLimit(accountBucket);
+      } catch (err) {
+        return res.status(err.status || 429).json({ error: err.message });
+      }
+
       const user = cleanEmail
         ? await dbGet(`SELECT * FROM users WHERE LOWER(email) = ?`, [cleanEmail])
         : await dbGet(`SELECT * FROM users WHERE phone = ?`, [cleanPhone]);
       if (!user || !verifyPassword(String(password), user.password_hash)) {
+        await recordAuthFailure(accountBucket);
+        await recordAuthFailure(`ip:${getClientIp(req)}`);
         return res.status(401).json({ error: 'Invalid credentials or password.' });
       }
       if (role && user.role !== role) {
@@ -308,6 +538,10 @@ export function createPublicApp({ isServerless = false } = {}) {
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
       }
+
+      await clearAuthFailure(accountBucket);
+      await clearAuthFailure(`ip:${getClientIp(req)}`);
+
       const rememberDays = rememberMe ? 30 : 1;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
       const safeUser = {
@@ -331,14 +565,25 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Auth: Reset password for mobile-phone or email accounts (verifies phone/email + registered name or email/phone)
+  // Auth: Reset password for mobile-phone or email accounts (verifies human challenge + registered name/contact)
   app.post(
     '/api/auth/reset-password',
     wrap(async (req, res) => {
-      const { phone, email, role, verifyValue, newPassword } = req.body || {};
+      const { phone, email, role, verifyValue, newPassword, challengeToken, challengeAnswer, website } =
+        req.body || {};
+
+      try {
+        await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+
       const rawPhone = phone ? String(phone).trim() : '';
-      const normPhone = rawPhone ? normalizePhoneNumber(rawPhone) : { valid: false };
-      const cleanPhone = normPhone.valid ? normPhone.dbPhone : rawPhone.replace(/\s+/g, '');
+      const normPhone = rawPhone ? normalizePhoneNumber(rawPhone, { strict: false }) : { valid: false };
+      if (rawPhone && !normPhone.valid) {
+        return res.status(400).json({ error: normPhone.error });
+      }
+      const cleanPhone = normPhone.valid ? normPhone.dbPhone : '';
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
       if ((!cleanPhone && !cleanEmail) || !verifyValue || !newPassword) {
         return res.status(400).json({

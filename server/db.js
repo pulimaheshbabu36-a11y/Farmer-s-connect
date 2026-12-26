@@ -361,6 +361,19 @@ async function initializeSchemaAndSeed() {
       email_sent INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS auth_challenges (
+      nonce TEXT PRIMARY KEY,
+      expires_at TEXT NOT NULL,
+      used_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auth_rate_limits (
+      bucket_key TEXT PRIMARY KEY,
+      failures INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Safe migrations for existing databases

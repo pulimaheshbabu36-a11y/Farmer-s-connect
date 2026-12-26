@@ -12,6 +12,8 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
@@ -68,12 +70,36 @@ export default function AuthSection({ onAuthSuccess }) {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [challenge, setChallenge] = useState({ challengeToken: '', imageDataUrl: '' });
+  const [challengeAnswer, setChallengeAnswer] = useState('');
+  const [honeypotWebsite, setHoneypotWebsite] = useState('');
+  const [challengeLoading, setChallengeLoading] = useState(false);
+
+  async function loadChallenge() {
+    setChallengeLoading(true);
+    try {
+      const data = await apiFetch('/api/auth/challenge');
+      setChallenge({
+        challengeToken: data?.challengeToken || '',
+        imageDataUrl: data?.imageDataUrl || '',
+      });
+      setChallengeAnswer('');
+    } catch {
+      // Surface backend errors on submit if challenge fetch fails temporarily.
+    } finally {
+      setChallengeLoading(false);
+    }
+  }
 
   useBackHandler(mode !== 'login', () => {
     setMode('login');
     setError('');
     setInfoMsg('');
   });
+
+  useEffect(() => {
+    loadChallenge();
+  }, [mode]);
 
   useEffect(() => {
     initFirebaseAuth().then(({ enabled }) => {
@@ -169,14 +195,22 @@ export default function AuthSection({ onAuthSuccess }) {
             role,
             verifyValue: form.verifyValue,
             newPassword: form.newPassword,
+            challengeToken: challenge.challengeToken,
+            challengeAnswer: challengeAnswer.trim(),
+            website: honeypotWebsite,
           }),
         });
         setInfoMsg(res.message || 'Password updated.');
         setForm((prev) => ({ ...prev, password: '', newPassword: '', confirmPassword: '', verifyValue: '' }));
+        setChallengeAnswer('');
         setMode('login');
       }
     } catch (err) {
       setError(err?.code ? formatFirebaseError(err) : err.message);
+      if (!(authMethod === 'email' && firebaseReady)) {
+        setChallengeAnswer('');
+        loadChallenge();
+      }
     } finally {
       setLoading(false);
     }
@@ -207,6 +241,9 @@ export default function AuthSection({ onAuthSuccess }) {
               email: authMethod === 'email' ? form.email.trim() : form.email,
               role,
               rememberMe,
+              challengeToken: challenge.challengeToken,
+              challengeAnswer: challengeAnswer.trim(),
+              website: honeypotWebsite,
             }
           : {
               phone: authMethod === 'phone' ? form.phone : undefined,
@@ -214,6 +251,9 @@ export default function AuthSection({ onAuthSuccess }) {
               password: form.password,
               role,
               rememberMe,
+              challengeToken: challenge.challengeToken,
+              challengeAnswer: challengeAnswer.trim(),
+              website: honeypotWebsite,
             };
       const data = await apiFetch(endpoint, {
         method: 'POST',
@@ -224,9 +264,73 @@ export default function AuthSection({ onAuthSuccess }) {
       onAuthSuccess(data.user);
     } catch (err) {
       setError(err?.code ? formatFirebaseError(err) : err.message);
+      if (!(authMethod === 'email' && firebaseReady)) {
+        setChallengeAnswer('');
+        loadChallenge();
+      }
     } finally {
       setLoading(false);
     }
+  }
+
+  function renderSecurityVerification() {
+    return (
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+        <div className="sr-only" aria-hidden="true">
+          <label htmlFor="auth-website-honeypot">Website</label>
+          <input
+            id="auth-website-honeypot"
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypotWebsite}
+            onChange={(e) => setHoneypotWebsite(e.target.value)}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+            <span>{t('securityCheckLabel')} *</span>
+          </label>
+          <button
+            type="button"
+            onClick={loadChallenge}
+            disabled={challengeLoading}
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3 w-3 ${challengeLoading ? 'animate-spin' : ''}`} />
+            <span>{t('refreshCodeBtn')}</span>
+          </button>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-11 w-[136px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-emerald-200 bg-white">
+            {challenge.imageDataUrl ? (
+              <img
+                src={challenge.imageDataUrl}
+                alt={t('securityCheckLabel')}
+                className="h-full w-full object-contain select-none"
+                draggable={false}
+              />
+            ) : (
+              <span className="text-[11px] font-semibold text-stone-400">...</span>
+            )}
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={4}
+            autoComplete="off"
+            value={challengeAnswer}
+            onChange={(e) => setChallengeAnswer(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            placeholder={t('securityCodePlaceholder')}
+            className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-emerald-600 focus:outline-none"
+            required
+          />
+        </div>
+        <p className="text-[11px] font-medium text-emerald-900/80">{t('securityCheckHint')}</p>
+      </div>
+    );
   }
 
   return (
@@ -541,6 +645,8 @@ export default function AuthSection({ onAuthSuccess }) {
               </>
             )}
 
+            {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}
+
             {infoMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{infoMsg}</div>}
             {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{error}</div>}
 
@@ -715,6 +821,8 @@ export default function AuthSection({ onAuthSuccess }) {
               />
               <span>{t('remember30Days')}</span>
             </label>
+
+            {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}
 
             {infoMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{infoMsg}</div>}
             {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{error}</div>}
