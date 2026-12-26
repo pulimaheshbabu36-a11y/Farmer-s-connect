@@ -20,7 +20,7 @@ import {
   verifyFirebaseIdToken,
 } from './auth.js';
 import {
-  getVerificationStatus,
+  getVerificationStatusAsync,
   maskContactTarget,
   sendMobileOtp,
   sendEmailOtp,
@@ -186,7 +186,7 @@ async function verifyOtpRowMatches(row, cleanCode) {
 }
 
 async function verifyAndConsumeSubmissionOtp({ channel, target, purpose, otpCode, otpVerificationToken }) {
-  const status = getVerificationStatus();
+  const status = await getVerificationStatusAsync();
   const channelConfigured = channel === 'phone' ? status.smsConfigured : status.emailOtpConfigured;
   if (!channelConfigured) {
     return { verified: false, otpRequired: false };
@@ -469,10 +469,13 @@ export function createPublicApp({ isServerless = false } = {}) {
   });
 
   // Public Verification Capabilities Status (SMS OTP / Email OTP / Firebase / Security Code)
-  app.get('/api/auth/verification-status', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(getVerificationStatus());
-  });
+  app.get(
+    '/api/auth/verification-status',
+    wrap(async (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(await getVerificationStatusAsync());
+    })
+  );
 
   // Public Security Verification Challenge (4-digit SVG code)
   app.get('/api/auth/challenge', (_req, res) => {

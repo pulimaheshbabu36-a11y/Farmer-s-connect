@@ -406,14 +406,7 @@ export default function AuthSection({ onAuthSuccess }) {
   }
 
   function renderOtpVerification() {
-    if (authMethod === 'email' && firebaseReady) return null;
-    if (!activeOtpEnabled) {
-      return (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900">
-          {t('otpGatewayInactiveHint')}
-        </div>
-      );
-    }
+    if ((authMethod === 'email' && firebaseReady) || !activeOtpEnabled) return null;
     return (
       <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">

@@ -1,4 +1,8 @@
+import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
+
+const TWILIO_CHECK_TTL_MS = 60 * 1000;
+let cachedTwilioHealth = { sig: '', ready: false, checkedAt: 0 };
 
 const PURPOSE_LABELS = {
   register: 'Account Registration',
@@ -80,6 +84,59 @@ export function getVerificationStatus() {
   return {
     smsConfigured: Boolean(sms),
     smsProvider: sms?.provider || null,
+    emailOtpConfigured: Boolean(email),
+    emailOtpProvider: email?.provider || null,
+    firebaseEnabled: isFirebaseAuthConfigured(),
+    securityCodeEnabled: true,
+  };
+}
+
+async function isTwilioAccountReady(cfg) {
+  const sig = crypto
+    .createHash('sha256')
+    .update(`${cfg.accountSid}:${cfg.authToken}:${cfg.fromNumber}`)
+    .digest('hex')
+    .slice(0, 16);
+  if (cachedTwilioHealth.sig === sig && Date.now() - cachedTwilioHealth.checkedAt < TWILIO_CHECK_TTL_MS) {
+    return cachedTwilioHealth.ready;
+  }
+  try {
+    const authHeader = `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`;
+    const res = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}.json`,
+      {
+        method: 'GET',
+        headers: { Authorization: authHeader },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    const ready = Boolean(res.ok && String(data.status || '').toLowerCase() === 'active');
+    cachedTwilioHealth = { sig, ready, checkedAt: Date.now() };
+    return ready;
+  } catch {
+    cachedTwilioHealth = { sig, ready: false, checkedAt: Date.now() };
+    return false;
+  }
+}
+
+export async function getVerificationStatusAsync() {
+  const sms = getSmsProviderConfig();
+  const email = getEmailOtpProviderConfig();
+  let smsConfigured = Boolean(sms);
+  let smsProvider = sms?.provider || null;
+
+  if (sms?.provider === 'twilio') {
+    const ready = await isTwilioAccountReady(sms);
+    if (!ready) {
+      smsConfigured = false;
+      smsProvider = null;
+    }
+  }
+
+  return {
+    smsConfigured,
+    smsProvider,
     emailOtpConfigured: Boolean(email),
     emailOtpProvider: email?.provider || null,
     firebaseEnabled: isFirebaseAuthConfigured(),
