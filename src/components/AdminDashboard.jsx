@@ -150,19 +150,21 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     setLoading(true);
     try {
       const [ov, sh, pr, us, inq, fb, cat, yd, eq, otpData] = await Promise.all([
-        adminApi('/overview'),
-        adminApi('/shops'),
-        adminApi('/products'),
-        adminApi('/users'),
-        adminApi('/inquiries'),
-        adminApi('/feedback'),
-        adminApi('/catalog'),
+        adminApi('/overview').catch(() => null),
+        adminApi('/shops').catch(() => ({ shops: [] })),
+        adminApi('/products').catch(() => ({ products: [] })),
+        adminApi('/users').catch(() => ({ users: [] })),
+        adminApi('/inquiries').catch(() => ({ inquiries: [] })),
+        adminApi('/feedback').catch(() => ({ items: [] })),
+        adminApi('/catalog').catch(() => ({ items: [] })),
         adminApi('/yields').catch(() => ({ yields: [], offers: [] })),
         adminApi('/equipment').catch(() => ({ items: [], inquiries: [] })),
         adminApi('/otp-settings').catch(() => null),
       ]);
-      setOverview(ov);
-      setAnnouncement(ov.settings?.announcement || '');
+      if (ov) {
+        setOverview(ov);
+        setAnnouncement(ov.settings?.announcement || '');
+      }
       if (otpData?.settings) {
         setOtpConfig((prev) => ({
           ...prev,
@@ -721,6 +723,24 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                   placeholder="16-char Google App Password (myaccount.google.com/apppasswords)"
                   className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
                 />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <a
+                    href="https://myaccount.google.com/apppasswords"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold text-emerald-800 underline"
+                  >
+                    Create Google App Password ↗
+                  </a>
+                  <a
+                    href="https://app.brevo.com/settings/keys/api"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold text-sky-800 underline"
+                  >
+                    Or Free Brevo Key ↗
+                  </a>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     value={otpConfig.brevoApiKey}

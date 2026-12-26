@@ -473,6 +473,9 @@ export async function sendEmailOtp({ email, code, purpose }) {
       host: cfg.host,
       port: cfg.port,
       secure: cfg.secure,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: {
         user: cfg.user,
         pass: cfg.pass,
@@ -487,7 +490,14 @@ export async function sendEmailOtp({ email, code, purpose }) {
     });
     return { provider: 'smtp' };
   } catch (mailErr) {
-    const err = new Error(mailErr?.message || 'SMTP failed to send verification email.');
+    const rawMsg = String(mailErr?.message || '');
+    const isGmailAuthErr =
+      cfg.host.toLowerCase().includes('gmail') &&
+      (mailErr?.code === 'EAUTH' || /535|Username and Password not accepted|Invalid login/i.test(rawMsg));
+    const msg = isGmailAuthErr
+      ? 'Gmail login rejected — turn ON 2-Step Verification on your Google Account and use a 16-character App Password from myaccount.google.com/apppasswords (not your normal Gmail password).'
+      : rawMsg || 'SMTP failed to send verification email.';
+    const err = new Error(msg);
     err.status = 502;
     err.gatewayError = true;
     throw err;

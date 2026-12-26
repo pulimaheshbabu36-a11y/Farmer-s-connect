@@ -406,12 +406,48 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS owner_reply TEXT;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS responded_at TEXT;`);
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS updated_at TEXT;`);
-    await rawExec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;`);
-    await rawExec(`ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('farmer', 'shop_owner', 'merchant'));`);
-    await rawExec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check;`);
-    await rawExec(`ALTER TABLE users ADD CONSTRAINT users_status_check CHECK (status IN ('pending', 'active', 'suspended'));`);
-    await rawExec(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_role_check;`);
-    await rawExec(`ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_role_check CHECK (recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all'));`);
+    await rawExec(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'users_role_check'
+            AND pg_get_constraintdef(oid) LIKE '%merchant%'
+        ) THEN
+          ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+          ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('farmer', 'shop_owner', 'merchant'));
+        END IF;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+    await rawExec(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'users_status_check'
+            AND pg_get_constraintdef(oid) LIKE '%pending%'
+        ) THEN
+          ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check;
+          ALTER TABLE users ADD CONSTRAINT users_status_check CHECK (status IN ('pending', 'active', 'suspended'));
+        END IF;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+    await rawExec(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'notifications_recipient_role_check'
+            AND pg_get_constraintdef(oid) LIKE '%merchant%'
+        ) THEN
+          ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_role_check;
+          ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_role_check CHECK (recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all'));
+        END IF;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
     await rawExec(`
       UPDATE users SET admin_verified = 1
       WHERE role = 'shop_owner' AND status = 'active' AND admin_verified = 0
