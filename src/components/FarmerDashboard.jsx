@@ -348,15 +348,15 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
 
   function renderSubpageHeader(title, subtitle, Icon = LayoutGrid) {
     const navItems = [
-      ['hub', 'Categories Hub', LayoutGrid],
-      ['shops', `Nearby Shops (${shops.length})`, Store],
+      ['hub', t('categoriesHub'), LayoutGrid],
+      ['shops', `${t('nearbyShopsTab')} (${shops.length})`, Store],
       ['fertilizers', t('fertilizers'), Sprout],
       ['pesticides', t('pesticides'), ShieldAlert],
       ['insecticides', t('insecticides'), Bug],
-      ['products', 'All Agri Inputs', Package],
-      ['equipment', 'Farming Equipment', Tractor],
+      ['products', t('allAgriInputs'), Package],
+      ['equipment', t('farmingEquipmentShort'), Tractor],
       ['sell_yield', t('sellYieldTab'), Sprout],
-      ['orders', `Orders (${orders.length})`, ShoppingCart],
+      ['orders', `${t('ordersWord')} (${orders.length})`, ShoppingCart],
     ];
     return (
       <div className="rounded-3xl bg-white border border-stone-200/90 shadow-sm overflow-hidden">
@@ -368,7 +368,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur px-3 py-2 text-xs font-extrabold text-white transition shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {page === 'shop_detail' ? 'Shops' : 'Home'}
+              {page === 'shop_detail' ? t('shopsWord') : t('homeWord')}
             </button>
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shrink-0 shadow-xs">
               <Icon className="h-5 w-5" />
@@ -384,7 +384,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             darkHeader
             value={location}
             onChange={handleLocationChange}
-            title="Select Your Location (All India)"
+            title={t('selectLocationAllIndia')}
           />
         </div>
 
@@ -463,7 +463,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                In Stock Only
+                {t('inStockOnly')}
               </button>
             )}
 
@@ -478,7 +478,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 }`}
               >
                 <Star className={`h-3.5 w-3.5 ${savedShopsOnly ? 'fill-stone-950' : 'text-amber-500'}`} />
-                Saved Shops ({favoriteShopIds.length})
+                {t('savedShopsBtn')} ({favoriteShopIds.length})
               </button>
             )}
           </div>
@@ -491,9 +491,9 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 onChange={(e) => setSortBy(e.target.value)}
                 className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 focus:outline-none"
               >
-                <option value="distance">Sort: Nearest First</option>
-                <option value="price_asc">Sort: Lowest Price</option>
-                <option value="price_desc">Sort: Highest Price</option>
+                <option value="distance">{t('sortNearest')}</option>
+                <option value="price_asc">{t('sortPriceAsc')}</option>
+                <option value="price_desc">{t('sortPriceDesc')}</option>
               </select>
             </div>
           )}
@@ -525,7 +525,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   <h3 className="text-base font-extrabold text-stone-900">{shop.shop_name}</h3>
                   {shop.verified === 1 && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                      <ShieldCheck className="h-3 w-3" /> Verified
+                      <ShieldCheck className="h-3 w-3" /> {t('verifiedBadge')}
                     </span>
                   )}
                 </div>
@@ -560,14 +560,14 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 }`}
               >
                 <Truck className="h-3 w-3" />
-                {shop.delivery_available ? 'Delivery Available' : 'Shop Pickup'}
+                {shop.delivery_available ? t('deliveryAvailable') : t('shopPickup')}
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                   shop.available_count > 0 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                 }`}
               >
-                {shop.available_count > 0 ? `${shop.available_count} In Stock` : 'Out of Stock'}
+                {shop.available_count > 0 ? `${shop.available_count} ${t('inStockWord')}` : t('outOfStock')}
               </span>
             </div>
           </div>
@@ -638,7 +638,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
             >
               <Phone className="h-3.5 w-3.5" />
-              Call
+              {t('callBtn')}
             </a>
             {shop.google_maps_url && (
               <a
@@ -648,7 +648,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                Maps
+                {t('mapsBtn')}
               </a>
             )}
           </div>
@@ -658,7 +658,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-300 shadow-xs"
           >
             <Store className="h-3.5 w-3.5" />
-            Shop Details ({shop.total_published})
+            {t('shopDetailsBadge')} ({shop.total_published})
           </button>
         </div>
       </div>
@@ -693,14 +693,14 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             <span
               className={`absolute top-3 left-3 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur ${CATEGORY_META[p.category]?.badgeClass}`}
             >
-              {CATEGORY_META[p.category]?.label}
+              {t(p.category)}
             </span>
             <span
               className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold shadow-xs ${
                 inStock ? 'bg-emerald-700 text-white' : 'bg-red-600 text-white'
               }`}
             >
-              {inStock ? `In Stock (${p.quantity})` : 'Out of Stock'}
+              {inStock ? `${t('inStockWord')} (${p.quantity})` : t('outOfStock')}
             </span>
             <div className="absolute bottom-2.5 right-2.5 rounded-xl bg-stone-950/85 backdrop-blur px-3 py-1 text-sm font-extrabold text-amber-300 shadow">
               ₹{p.price}
@@ -741,7 +741,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             <div className="flex items-center justify-between text-[11px] text-stone-500">
               <span>{p.distance_km !== null ? `📍 ${p.distance_km} km away` : `📍 ${p.city}`}</span>
               {p.delivery_available === 1 && (
-                <span className="font-bold text-emerald-700">🚚 Delivery Available</span>
+                <span className="font-bold text-emerald-700">🚚 {t('deliveryAvailable')}</span>
               )}
             </div>
           </div>
@@ -753,7 +753,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             onClick={() => openProductDetails(p.id)}
             className="flex-1 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800 transition"
           >
-            Verify &amp; Order
+            {t('verifyAndOrderBtn')}
           </button>
           <button
             type="button"
@@ -785,7 +785,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
             }}
             className="mt-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
           >
-            Reset All Filters
+            {t('resetAllFilters')}
           </button>
         )}
       </div>
@@ -810,7 +810,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     {t('welcomeWord')}, {user.name}
                   </h2>
                   <p className="text-xs text-emerald-100/90">
-                    Select a category below to browse shops, equipment, or sell harvest.
+                    {t('heroSubtitle')}
                   </p>
                 </div>
 
@@ -819,7 +819,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   darkHeader
                   value={location}
                   onChange={handleLocationChange}
-                  title="Select Your Location (All India)"
+                  title={t('selectLocationAllIndia')}
                 />
               </div>
 
@@ -830,7 +830,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Quick search Urea, DAP, Roundup, pesticide brand, or shop name..."
+                    placeholder={t('quickSearchPlaceholder')}
                     className="w-full rounded-2xl bg-white pl-11 pr-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 shadow-md focus:outline-none"
                   />
                 </div>
@@ -838,7 +838,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   type="submit"
                   className="rounded-2xl bg-amber-400 px-6 py-3 text-sm font-extrabold text-stone-950 hover:bg-amber-300 shadow-md transition"
                 >
-                  Find Products →
+                  {t('findProductsBtn')}
                 </button>
               </form>
 
@@ -849,8 +849,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   onClick={() => navigateTo('shops')}
                   className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
                 >
-                  <div className="text-[11px] font-bold text-emerald-200">Nearby Verified Shops</div>
-                  <div className="text-xl font-extrabold text-white mt-0.5">{shops.length} Shops</div>
+                  <div className="text-[11px] font-bold text-emerald-200">{t('nearbyVerifiedShops')}</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{shops.length} {t('shopsWord')}</div>
                 </button>
                 <button
                   type="button"
@@ -860,8 +860,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   }}
                   className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
                 >
-                  <div className="text-[11px] font-bold text-emerald-200">Available Agri Inputs</div>
-                  <div className="text-xl font-extrabold text-white mt-0.5">{totalAvailableInputs} In Stock</div>
+                  <div className="text-[11px] font-bold text-emerald-200">{t('availableAgriInputs')}</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{totalAvailableInputs} {t('inStockWord')}</div>
                 </button>
                 <button
                   type="button"
@@ -871,16 +871,16 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   }}
                   className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
                 >
-                  <div className="text-[11px] font-bold text-emerald-200">Saved Favorite Shops</div>
-                  <div className="text-xl font-extrabold text-amber-300 mt-0.5">★ {favoriteShopIds.length} Saved</div>
+                  <div className="text-[11px] font-bold text-emerald-200">{t('savedFavoriteShops')}</div>
+                  <div className="text-xl font-extrabold text-amber-300 mt-0.5">★ {favoriteShopIds.length} {t('savedWord')}</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateTo('orders')}
                   className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 p-3 text-left transition"
                 >
-                  <div className="text-[11px] font-bold text-emerald-200">My Orders &amp; Replies</div>
-                  <div className="text-xl font-extrabold text-white mt-0.5">{orders.length} Requests</div>
+                  <div className="text-[11px] font-bold text-emerald-200">{t('myOrdersReplies')}</div>
+                  <div className="text-xl font-extrabold text-white mt-0.5">{orders.length} {t('requestsWord')}</div>
                 </button>
               </div>
             </div>
@@ -890,8 +890,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           <div className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-lg font-extrabold text-stone-900">1. Agri Shops &amp; Crop Input Categories</h3>
-                <p className="text-xs text-stone-500">Tap any card to open its dedicated page</p>
+                <h3 className="text-lg font-extrabold text-stone-900">{t('section1Title')}</h3>
+                <p className="text-xs text-stone-500">{t('section1Sub')}</p>
               </div>
               <button
                 type="button"
@@ -902,7 +902,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 transition"
               >
                 <Package className="h-3.5 w-3.5" />
-                Compare All {products.length} Agri Inputs →
+                {t('compareAllInputsPrefix')} {products.length} {t('compareAllInputsSuffix')}
               </button>
             </div>
 
@@ -925,19 +925,19 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <Store className="h-5 w-5" />
                   </div>
                   <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-200 uppercase">
-                    Shop Details
+                    {t('shopDetailsBadge')}
                   </span>
                 </div>
                 <div className="relative z-10">
                   <div className="text-lg font-extrabold flex items-center justify-between">
-                    <span>Nearby Shops</span>
+                    <span>{t('nearbyShopsTab')}</span>
                     <ChevronRight className="h-5 w-5 text-amber-300 group-hover:translate-x-1 transition" />
                   </div>
                   <p className="text-xs text-emerald-100/90 mt-1">
-                    Open shop details, photos, GPS distance, delivery status &amp; full shop stock.
+                    {t('nearbyShopsCardDesc')}
                   </p>
                 </div>
-                <div className="relative z-10 text-xs font-extrabold text-amber-300">{shops.length} verified shops →</div>
+                <div className="relative z-10 text-xs font-extrabold text-amber-300">{shops.length} {t('verifiedShopsSuffix')}</div>
               </button>
 
               {/* Fertilizers, Pesticides, Insecticides Cards */}
@@ -965,7 +965,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                         <Icon className="h-5 w-5" />
                       </div>
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${style.pill}`}>
-                        {stat.shop_count} Shops
+                        {stat.shop_count} {t('shopsWord')}
                       </span>
                     </div>
                     <div className="relative z-10">
@@ -973,10 +973,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                         <span>{t(key)}</span>
                         <ChevronRight className="h-5 w-5 text-stone-400 group-hover:translate-x-1 transition" />
                       </div>
-                      <p className="text-xs text-stone-600 mt-1 line-clamp-2">{meta.desc}</p>
+                      <p className="text-xs text-stone-600 mt-1 line-clamp-2">{t(`${key}Desc`) || meta.desc}</p>
                     </div>
                     <div className={`relative z-10 text-xs font-extrabold ${style.cta}`}>
-                      {stat.available_products} products in stock →
+                      {stat.available_products} {t('productsInStockSuffix')}
                     </div>
                   </button>
                 );
@@ -987,8 +987,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           {/* SECTION 2: SYMMETRICAL 3-COLUMN EQUIPMENT, YIELD SELLING & ORDERS */}
           <div className="space-y-3.5">
             <div>
-              <h3 className="text-lg font-extrabold text-stone-900">2. Farming Equipment, Selling Yield &amp; Your Orders</h3>
-              <p className="text-xs text-stone-500">Machinery, livestock, direct crop selling, and live shop replies</p>
+              <h3 className="text-lg font-extrabold text-stone-900">{t('section2Title')}</h3>
+              <p className="text-xs text-stone-500">{t('section2Sub')}</p>
             </div>
 
             <div className="grid grid-cols-1 gap-3.5">
@@ -1007,19 +1007,19 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <Tractor className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-amber-200/80 px-3 py-1 text-[10px] font-extrabold text-amber-950 uppercase">
-                    1st &amp; 2nd Hand
+                    {t('firstSecondHandBadge')}
                   </span>
                 </div>
                 <div className="relative z-10">
                   <div className="text-xl font-extrabold text-stone-900 flex items-center justify-between">
-                    <span>Products for Farming</span>
+                    <span>{t('productsForFarming')}</span>
                     <ChevronRight className="h-5 w-5 text-amber-800 group-hover:translate-x-1 transition" />
                   </div>
                   <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
-                    Buy or sell Tractors, Tractor Gadgets, Water Pumps, Irrigation Pipes, Cows, Buffaloes &amp; Bull Carts with photos and videos.
+                    {t('equipmentCardDesc')}
                   </p>
                 </div>
-                <div className="relative z-10 text-xs font-extrabold text-amber-900">Open Equipment &amp; Livestock Page →</div>
+                <div className="relative z-10 text-xs font-extrabold text-amber-900">{t('openEquipmentPage')}</div>
               </button>
 
               {/* Sell Crop Yield */}
@@ -1037,7 +1037,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <Sprout className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold text-emerald-900 uppercase">
-                    Direct to Merchants
+                    {t('directToMerchantsBadge')}
                   </span>
                 </div>
                 <div className="relative z-10">
@@ -1046,10 +1046,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <ChevronRight className="h-5 w-5 text-emerald-800 group-hover:translate-x-1 transition" />
                   </div>
                   <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
-                    Sell Rice, Chilli, Tobacco, Groundnut &amp; all 13 Indian crop categories directly to buyers with sample photos &amp; videos.
+                    {t('sellYieldCardDesc')}
                   </p>
                 </div>
-                <div className="relative z-10 text-xs font-extrabold text-emerald-800">Open Sell Crop Yield Page →</div>
+                <div className="relative z-10 text-xs font-extrabold text-emerald-800">{t('openSellYieldPage')}</div>
               </button>
 
               {/* Orders & Assistance */}
@@ -1067,7 +1067,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <ShoppingCart className="h-6 w-6" />
                   </div>
                   <span className="rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold text-sky-900 uppercase">
-                    {orders.length} Requests
+                    {orders.length} {t('requestsWord')}
                   </span>
                 </div>
                 <div className="relative z-10">
@@ -1076,10 +1076,10 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                     <ChevronRight className="h-5 w-5 text-sky-800 group-hover:translate-x-1 transition" />
                   </div>
                   <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
-                    Track orders sent to nearby shops, home delivery status, product doubts, and instant shop owner replies.
+                    {t('ordersCardDesc')}
                   </p>
                 </div>
-                <div className="relative z-10 text-xs font-extrabold text-sky-900">Open Orders &amp; Responses →</div>
+                <div className="relative z-10 text-xs font-extrabold text-sky-900">{t('openOrdersPage')}</div>
               </button>
             </div>
           </div>
@@ -1088,16 +1088,16 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
           <div className="rounded-3xl bg-white border border-stone-200 p-4 shadow-sm flex flex-col gap-4">
             <div className="grid grid-cols-1 gap-2.5 w-full">
               <div className="rounded-2xl bg-emerald-50/70 border border-emerald-100 p-3.5 space-y-1">
-                <div className="text-xs font-extrabold text-emerald-900">✓ Verify Net Weight &amp; MRP</div>
-                <p className="text-[11px] text-stone-600">Compare bag weight (45kg/50kg/1L) &amp; shop photos before placing an order.</p>
+                <div className="text-xs font-extrabold text-emerald-900">{t('verifyWeightTitle')}</div>
+                <p className="text-[11px] text-stone-600">{t('verifyWeightDesc')}</p>
               </div>
               <div className="rounded-2xl bg-amber-50/70 border border-amber-100 p-3.5 space-y-1">
-                <div className="text-xs font-extrabold text-amber-950">🧪 Check Dosage Before Spray</div>
-                <p className="text-[11px] text-stone-600">Read recommended dosage on every product card or ask the shop owner directly.</p>
+                <div className="text-xs font-extrabold text-amber-950">{t('checkDosageTitle')}</div>
+                <p className="text-[11px] text-stone-600">{t('checkDosageDesc')}</p>
               </div>
               <div className="rounded-2xl bg-sky-50/70 border border-sky-100 p-3.5 space-y-1">
-                <div className="text-xs font-extrabold text-sky-950">📸 Best Yield Offers</div>
-                <p className="text-[11px] text-stone-600">Add clear crop sample photos &amp; short video to receive faster buyer offers.</p>
+                <div className="text-xs font-extrabold text-sky-950">{t('bestOffersTitle')}</div>
+                <p className="text-[11px] text-stone-600">{t('bestOffersDesc')}</p>
               </div>
             </div>
 
@@ -1109,7 +1109,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-900"
                 >
                   <FarmAiIcon className="h-4 w-4 text-white" />
-                  Ask AI Guide (All Languages)
+                  {t('askAiGuideAllLangs')}
                 </button>
               )}
               {onOpenFeedback && (
@@ -1119,7 +1119,7 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-4 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-100"
                 >
                   <MessageCircleQuestion className="h-4 w-4 text-emerald-700" />
-                  Ask Admin / Help
+                  {t('askAdminHelp')}
                 </button>
               )}
             </div>
@@ -1131,8 +1131,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {page === 'shops' && (
         <div className="space-y-5">
           {renderSubpageHeader(
-            'Nearby Agricultural Shops',
-            'Explore verified shops, save favorites, check delivery availability, and open full Shop Details.',
+            t('nearbyShopsTab'),
+            t('nearbyShopsCardDesc'),
             Store
           )}
           {renderFilterToolbar({ showSort: false, showSavedToggle: true })}
@@ -1324,8 +1324,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {INPUT_CATEGORY_PAGES.includes(page) && (
         <div className="space-y-5">
           {renderSubpageHeader(
-            `${t(page)} Marketplace`,
-            CATEGORY_META[page]?.desc,
+            t(page),
+            t(`${page}Desc`) || CATEGORY_META[page]?.desc,
             CATEGORY_ICONS[page] || Sprout
           )}
           {renderFilterToolbar({ showSort: categoryViewMode === 'products', showSavedToggle: categoryViewMode === 'shops' })}
@@ -1422,8 +1422,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {page === 'equipment' && (
         <div className="space-y-5">
           {renderSubpageHeader(
-            'Products for Farming (1st & 2nd Hand)',
-            'Tractors, tractor gadgets, water pumps, irrigation pipes, cows, buffaloes, bull carts & farming tools.',
+            t('productsForFarming'),
+            t('equipmentCardDesc'),
             Tractor
           )}
           <EquipmentMarketplace user={user} location={location} />
@@ -1434,8 +1434,8 @@ export default function FarmerDashboard({ user, navSignal, onOpenFeedback, onOpe
       {page === 'sell_yield' && (
         <div className="space-y-5">
           {renderSubpageHeader(
-            'Sell Crop Yield Directly to Buyers / Merchants',
-            'List your harvest across all Indian crop categories & varieties with sample photos and video.',
+            t('sellYieldTab'),
+            t('sellYieldCardDesc'),
             Sprout
           )}
           <FarmerYieldSellPanel user={user} location={location} />

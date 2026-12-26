@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 
 const POLLEN_SPECKS = [
   { left: '8%', top: '68%', size: 7, delay: '0s', duration: '11s' },
@@ -19,15 +20,16 @@ const FLOATING_LEAVES = [
 const FIELD_CROPS = [4, 9, 14, 19, 24, 29, 34, 39, 44, 49, 54, 59, 64, 69, 74, 79, 84, 89, 94];
 
 const LIFECYCLE_STAGES = [
-  { id: 'plough', icon: '🚜', label: '1/6 Tractor Ploughing Soil' },
-  { id: 'sow', icon: '🌰', label: '2/6 Planting Seeds in Furrows' },
-  { id: 'spray', icon: '🛸', label: '3/6 Spraying Fertilizers & Crop Care' },
-  { id: 'grow', icon: '🌱', label: '4/6 Healthy Plant Growth' },
-  { id: 'yield', icon: '🌾', label: '5/6 Golden Crop Yield Blooming' },
-  { id: 'harvest', icon: '🏆', label: '6/6 Rich Harvest Result Ready!' },
+  { id: 'plough', icon: '🚜', labelKey: 'stagePlough' },
+  { id: 'sow', icon: '🌰', labelKey: 'stageSow' },
+  { id: 'spray', icon: '🛸', labelKey: 'stageSpray' },
+  { id: 'grow', icon: '🌱', labelKey: 'stageGrow' },
+  { id: 'yield', icon: '🌾', labelKey: 'stageYield' },
+  { id: 'harvest', icon: '🏆', labelKey: 'stageHarvest' },
 ];
 
 export default function FarmingBackdrop() {
+  const { t } = useLanguage();
   const [stage, setStage] = useState(0); // 0..5
   const [cycle, setCycle] = useState(0);
 
@@ -417,7 +419,7 @@ export default function FarmingBackdrop() {
         {/* Subtle Crop Lifecycle Stage Indicator Pill (Bottom-Left) */}
         <div className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/75 backdrop-blur-md border border-emerald-200/80 px-3 py-1 text-[11px] font-extrabold text-emerald-950 shadow-xs absolute bottom-2.5 left-4">
           <span>{stageInfo.icon}</span>
-          <span>{stageInfo.label}</span>
+          <span>{t(stageInfo.labelKey)}</span>
           <div className="flex gap-1 ml-1">
             {LIFECYCLE_STAGES.map((st, idx) => (
               <span

@@ -8,6 +8,7 @@ import {
   matchIndianStateAndDistrict,
 } from '../indiaLocations';
 import { detectAccurateGps } from '../locationUtils';
+import { useLanguage } from '../i18n';
 
 /**
  * Unified All-India GPS + Hierarchical Location Picker (State -> District -> Village + Pincode Search)
@@ -20,8 +21,10 @@ export default function IndiaLocationPicker({
   onChange,
   mode = 'card',
   darkHeader = false,
-  title = 'Select Location (State → District → Village)',
+  title = '',
 }) {
+  const { t } = useLanguage();
+  const resolvedTitle = title || t('selectLocationAllIndia');
   const states = useMemo(() => getIndianStates(), []);
 
   const [expanded, setExpanded] = useState(mode === 'card');
@@ -368,7 +371,7 @@ export default function IndiaLocationPicker({
             }`}
           >
             {gpsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
-            {gpsLoading ? 'Detecting...' : 'Use Live GPS'}
+            {gpsLoading ? t('detectingGps') : t('useLiveGps')}
           </button>
 
           {mode === 'bar' && (
@@ -381,7 +384,7 @@ export default function IndiaLocationPicker({
                   : 'border border-stone-300 bg-white text-stone-800 hover:bg-stone-100'
               }`}
             >
-              <span>State / Village</span>
+              <span>{t('stateVillageBtn')}</span>
               {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
           )}
@@ -406,7 +409,7 @@ export default function IndiaLocationPicker({
       {expanded && (
         <div className="rounded-2xl border border-stone-200 bg-white p-3 space-y-2.5 text-stone-900 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold text-stone-700">{title}</span>
+            <span className="text-[11px] font-extrabold text-stone-700">{resolvedTitle}</span>
             {resolvingCoords && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
                 <Loader2 className="h-3 w-3 animate-spin" /> Syncing GPS coords...
@@ -428,7 +431,7 @@ export default function IndiaLocationPicker({
                     handleSearchPinOrVillage(e);
                   }
                 }}
-                placeholder="Search any village or 6-digit PIN (e.g. 522503)..."
+                placeholder={t('pinSearchPlaceholder')}
                 className="w-full rounded-xl border border-stone-300 bg-stone-50 pl-8 pr-2.5 py-2 text-xs text-stone-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
               />
             </div>
@@ -438,14 +441,14 @@ export default function IndiaLocationPicker({
               onClick={handleSearchPinOrVillage}
               className="rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-60 shrink-0"
             >
-              {searchingPin ? '...' : 'Find'}
+              {searchingPin ? '...' : t('findBtn')}
             </button>
           </div>
 
           {/* Step 1: State -> Step 2: District -> Step 3: Village */}
           <div className="space-y-2">
             <div>
-              <label className="block text-[11px] font-bold text-stone-600 mb-1">1. State / Union Territory (All India)</label>
+              <label className="block text-[11px] font-bold text-stone-600 mb-1">{t('stateUtLabel')}</label>
               <select
                 value={selectedState}
                 onChange={(e) => handleStateChange(e.target.value)}
@@ -461,7 +464,7 @@ export default function IndiaLocationPicker({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-stone-600 mb-1">2. District</label>
+              <label className="block text-[11px] font-bold text-stone-600 mb-1">{t('districtLabel')}</label>
               <select
                 value={selectedDistrict}
                 disabled={!selectedState}
@@ -480,10 +483,10 @@ export default function IndiaLocationPicker({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-bold text-stone-600">
-                  3. Village / Town / Mandal {loadingVillages ? '(Loading all villages...)' : ''}
+                  {t('villageMandalLabel')} {loadingVillages ? '(...)' : ''}
                 </label>
                 {mergedVillages.length > 0 && (
-                  <span className="text-[10px] font-semibold text-emerald-700">{mergedVillages.length} places</span>
+                  <span className="text-[10px] font-semibold text-emerald-700">{mergedVillages.length} {t('placesWord')}</span>
                 )}
               </div>
               <select
@@ -533,7 +536,7 @@ export default function IndiaLocationPicker({
                 rel="noreferrer"
                 className="font-bold text-emerald-700 hover:underline"
               >
-                Verify on Maps ↗
+                {t('verifyOnMaps')} ↗
               </a>
             </div>
           )}

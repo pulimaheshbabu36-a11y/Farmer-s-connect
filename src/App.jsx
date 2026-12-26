@@ -251,7 +251,7 @@ function AppContent() {
       {/* Announcement Banner controlled by Admin */}
       {siteStatus.announcement && !siteStatus.maintenance_mode && (
         <div className="relative z-20 bg-gradient-to-r from-emerald-950 via-emerald-800 to-teal-900 text-emerald-50 text-center px-4 py-2 text-xs font-medium shadow-xs">
-          🌾 {siteStatus.announcement}
+          🌾 {siteStatus.announcement.includes("Welcome to Farmer's Connect") ? t('defaultAnnouncement') : siteStatus.announcement}
         </div>
       )}
 

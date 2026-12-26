@@ -314,7 +314,7 @@ export default function AuthSection({ onAuthSuccess }) {
           {[
             ['farmer', t('farmerWord'), Sprout],
             ['shop_owner', t('shopOwnerWord'), Store],
-            ['merchant', 'Merchant', ShoppingBag],
+            ['merchant', t('merchantShort'), ShoppingBag],
           ].map(([id, label, Icon]) => {
             const active = role === id;
             return (
@@ -500,7 +500,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">New Password *</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('newPasswordLabel')}</label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
@@ -524,7 +524,7 @@ export default function AuthSection({ onAuthSuccess }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Confirm Password *</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('confirmPasswordLabel')}</label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                     <input
@@ -585,7 +585,7 @@ export default function AuthSection({ onAuthSuccess }) {
                   }}
                   className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-bold text-emerald-800"
                 >
-                  Forget
+                  {t('forgetBtn')}
                 </button>
               </div>
             )}

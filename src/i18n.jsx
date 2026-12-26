@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { FARMER_UI_TRANSLATIONS } from './i18nFarmer';
 
 const LANG_STORAGE_KEY = 'fc_language';
 
@@ -1091,8 +1092,9 @@ export function LanguageProvider({ children }) {
   );
 
   const t = useMemo(() => {
-    const dict = TRANSLATIONS[lang] || TRANSLATIONS.en;
-    return (key) => dict[key] ?? TRANSLATIONS.en[key] ?? key;
+    const baseDict = TRANSLATIONS[lang] || TRANSLATIONS.en;
+    const extraDict = FARMER_UI_TRANSLATIONS[lang] || FARMER_UI_TRANSLATIONS.en;
+    return (key) => extraDict[key] ?? baseDict[key] ?? FARMER_UI_TRANSLATIONS.en[key] ?? TRANSLATIONS.en[key] ?? key;
   }, [lang]);
 
   return (
