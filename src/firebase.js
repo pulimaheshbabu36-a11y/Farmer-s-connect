@@ -1,12 +1,10 @@
 import { getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
-  RecaptchaVerifier,
   createUserWithEmailAndPassword,
   getAuth,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
   updateProfile,
@@ -14,7 +12,6 @@ import {
 
 let cachedAuth = null;
 let configPromise = null;
-let recaptchaVerifier = null;
 
 function getBuildTimeConfig() {
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
@@ -74,71 +71,7 @@ export function formatFirebaseError(err) {
   if (code === 'auth/operation-not-allowed') {
     return 'This sign-in provider is not enabled yet in Firebase Console → Authentication → Sign-in method.';
   }
-  if (code === 'auth/invalid-phone-number') {
-    return 'Please enter a valid 10-digit mobile number (e.g., 9876543210 or +919876543210).';
-  }
-  if (code === 'auth/too-many-requests') {
-    return 'Too many OTP requests for this number. Please wait a little while and try again.';
-  }
-  if (code === 'auth/invalid-verification-code') {
-    return 'Invalid 6-digit OTP. Please check the SMS and try again.';
-  }
-  if (code === 'auth/code-expired') {
-    return 'This OTP has expired. Please tap Resend OTP.';
-  }
-  if (code === 'auth/captcha-check-failed' || code === 'auth/missing-client-identifier') {
-    return 'reCAPTCHA verification failed. Please refresh the page and try again.';
-  }
-  if (code === 'auth/billing-not-enabled') {
-    return 'Firebase Phone Auth requires enabling billing (Blaze plan) or adding test phone numbers in Firebase Console.';
-  }
-  if (code === 'auth/quota-exceeded') {
-    return 'SMS quota exceeded in Firebase Console. Please try again later.';
-  }
   return err?.message || 'Firebase authentication failed.';
-}
-
-export function formatE164Phone(rawPhone) {
-  const stripped = String(rawPhone || '').replace(/[\s\-().]/g, '').trim();
-  if (/^\+91\d{10}$/.test(stripped)) return stripped;
-  if (/^91\d{10}$/.test(stripped)) return `+${stripped}`;
-  if (/^0\d{10}$/.test(stripped)) return `+91${stripped.slice(1)}`;
-  if (/^\d{10}$/.test(stripped)) return `+91${stripped}`;
-  if (/^\+\d{8,15}$/.test(stripped)) return stripped;
-  throw new Error('Please enter a valid 10-digit mobile number (e.g., 9876543210 or +919876543210).');
-}
-
-export function clearPhoneRecaptcha() {
-  if (recaptchaVerifier) {
-    try {
-      recaptchaVerifier.clear();
-    } catch {
-      // ignore
-    }
-    recaptchaVerifier = null;
-  }
-  if (typeof document !== 'undefined') {
-    const el = document.getElementById('fc-recaptcha-container');
-    if (el) el.innerHTML = '';
-  }
-}
-
-export async function sendFirebasePhoneOtp(rawPhone, containerId = 'fc-recaptcha-container') {
-  const { enabled, auth } = await initFirebaseAuth();
-  if (!enabled || !auth) throw new Error('Firebase Authentication is not configured yet.');
-  const e164 = formatE164Phone(rawPhone);
-  clearPhoneRecaptcha();
-  recaptchaVerifier = new RecaptchaVerifier(auth, containerId, { size: 'invisible' });
-  return signInWithPhoneNumber(auth, e164, recaptchaVerifier);
-}
-
-export async function verifyFirebasePhoneOtp(confirmationResult, otpCode) {
-  if (!confirmationResult) throw new Error('Please request an OTP on your mobile number first.');
-  const cleanCode = String(otpCode || '').replace(/\s+/g, '').trim();
-  if (!/^\d{6}$/.test(cleanCode)) throw new Error('Please enter the 6-digit OTP.');
-  const result = await confirmationResult.confirm(cleanCode);
-  const idToken = await result.user.getIdToken(true);
-  return { user: result.user, idToken };
 }
 
 export async function signInWithGoogle() {

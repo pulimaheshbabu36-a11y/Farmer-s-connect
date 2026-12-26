@@ -361,19 +361,6 @@ async function initializeSchemaAndSeed() {
       email_sent INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
-
-    CREATE TABLE IF NOT EXISTS phone_otps (
-      id ${idCol},
-      phone TEXT NOT NULL,
-      purpose TEXT NOT NULL CHECK(purpose IN ('register', 'reset_password')),
-      code_hash TEXT NOT NULL,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      verified_token TEXT,
-      verified_at TEXT,
-      expires_at TEXT NOT NULL,
-      consumed_at TEXT,
-      created_at TEXT NOT NULL
-    );
   `);
 
   // Safe migrations for existing databases
@@ -478,7 +465,6 @@ async function initializeSchemaAndSeed() {
   }
   await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);`);
   await rawExec(`CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_role, recipient_user_id, id DESC);`);
-  await rawExec(`CREATE INDEX IF NOT EXISTS idx_phone_otps_lookup ON phone_otps(phone, purpose, id DESC);`);
 
   const catalogSeed = [
     ['8901234567001', 'Neem Coated Urea (46% N)', 'IFFCO', 'fertilizers', '45 kg', 266.5, 'High-efficiency nitrogen fertilizer with neem coating for slow nutrient release and better crop uptake.', '50-100 kg per acre depending on crop stage'],

@@ -22,15 +22,21 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(originalHash, 'hex'));
 }
 
-export function hashOtp(phone, purpose, otp) {
-  return crypto.createHmac('sha256', SECRET).update(`${phone}:${purpose}:${String(otp).trim()}`).digest('hex');
-}
+export function normalizePhoneNumber(rawPhone) {
+  const stripped = String(rawPhone || '').replace(/[\s\-().]/g, '').trim();
+  if (!stripped || stripped.toLowerCase().startsWith('email:')) {
+    return { valid: false, error: 'Please enter a valid 10-digit mobile number.' };
+  }
 
-export function verifyOtpHash(phone, purpose, otp, expectedHash) {
-  if (!expectedHash) return false;
-  const actual = hashOtp(phone, purpose, otp);
-  if (actual.length !== expectedHash.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expectedHash, 'hex'));
+  let match;
+  if ((match = stripped.match(/^\+91(\d{10})$/))) return { valid: true, dbPhone: match[1] };
+  if ((match = stripped.match(/^91(\d{10})$/))) return { valid: true, dbPhone: match[1] };
+  if ((match = stripped.match(/^0(\d{10})$/))) return { valid: true, dbPhone: match[1] };
+  if ((match = stripped.match(/^(\d{10})$/))) return { valid: true, dbPhone: match[1] };
+  if ((match = stripped.match(/^\+(\d{8,15})$/))) return { valid: true, dbPhone: `+${match[1]}` };
+  if (stripped.length >= 8) return { valid: true, dbPhone: stripped };
+
+  return { valid: false, error: 'Please enter a valid contact phone number.' };
 }
 
 export function signToken(payload, isAdmin = false, expiresInDays = 7) {
