@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import QRCode from 'qrcode';
 import { dbAll, dbGet, dbInsert, dbRun, isPostgresMode, logActivity } from './db.js';
 import {
   hashPassword,
@@ -14,6 +15,11 @@ import {
   hashOtpCode,
   signOtpVerifiedToken,
   verifyOtpVerifiedToken,
+  generateTotpSecret,
+  buildOtpAuthUri,
+  verifyTotpCode,
+  signTotpSetupToken,
+  verifyTotpSetupToken,
   signToken,
   verifyToken,
   extractBearer,
@@ -92,7 +98,7 @@ function requireUser(roles = []) {
       return res.status(401).json({ error: 'Authentication required. Please log in.' });
     }
     const user = await dbGet(
-      `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
+      `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, totp_enabled, status, created_at FROM users WHERE id = ?`,
       [decoded.userId]
     );
     if (!user) {
@@ -131,6 +137,7 @@ function toSafeUser(user) {
     longitude: user.longitude,
     phone_verified: Boolean(user.phone_verified),
     email_verified: Boolean(user.email_verified),
+    totp_enabled: Boolean(user.totp_enabled),
     status: user.status,
     created_at: user.created_at,
   };
@@ -664,6 +671,53 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
+  // Generate Built-In Authenticator App (TOTP / Google Authenticator) QR & Setup Token
+  app.post(
+    '/api/auth/totp/setup',
+    wrap(async (req, res) => {
+      const { label, role, website } = req.body || {};
+      if (website && String(website).trim() !== '') {
+        return res.status(400).json({ error: 'Automated submission blocked.' });
+      }
+      const cleanLabel = String(label || role || 'Account').trim().slice(0, 64) || 'Account';
+      const secret = generateTotpSecret();
+      const otpauthUrl = buildOtpAuthUri({ label: cleanLabel, secret });
+      const qrDataUrl = await QRCode.toDataURL(otpauthUrl, {
+        width: 196,
+        margin: 1,
+        color: { dark: '#064e3b', light: '#ffffff' },
+      });
+      const manualKey = secret.match(/.{1,4}/g)?.join(' ') || secret;
+      const setupToken = signTotpSetupToken({ secret, label: cleanLabel });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        setupToken,
+        manualKey,
+        otpauthUrl,
+        qrDataUrl,
+        expiresInSeconds: 900,
+      });
+    })
+  );
+
+  // Enable Authenticator App 6-digit OTP for an already signed-in user
+  app.post(
+    '/api/auth/totp/enable',
+    requireUser(),
+    wrap(async (req, res) => {
+      const { setupToken, code } = req.body || {};
+      const setup = verifyTotpSetupToken(setupToken);
+      if (!setup?.secret) {
+        return res.status(400).json({ error: 'Authenticator setup expired. Please refresh the setup key and try again.' });
+      }
+      if (!verifyTotpCode(setup.secret, code).valid) {
+        return res.status(400).json({ error: 'Incorrect 6-digit Authenticator code. Please enter the current code from your app.' });
+      }
+      await dbRun(`UPDATE users SET totp_secret = ?, totp_enabled = 1 WHERE id = ?`, [setup.secret, req.user.id]);
+      res.json({ ok: true, totp_enabled: true });
+    })
+  );
+
   // Check maintenance mode for non-status APIs
   app.use(
     '/api',
@@ -673,6 +727,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         req.path === '/site-status' ||
         req.path === '/auth/firebase-config' ||
         req.path === '/auth/verification-status' ||
+        req.path === '/auth/totp/setup' ||
         req.path === '/auth/challenge' ||
         req.path.startsWith('/photos/')
       ) {
@@ -706,6 +761,9 @@ export function createPublicApp({ isServerless = false } = {}) {
         challengeToken,
         challengeAnswer,
         website,
+        verificationMode,
+        totpSetupToken,
+        totpCode,
         otpCode,
         otpVerificationToken,
       } = req.body || {};
@@ -760,28 +818,50 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const otpChannel = rawPhone ? 'phone' : 'email';
       const otpTarget = rawPhone ? finalPhone : cleanEmail;
-      let otpResult;
-      try {
-        otpResult = await verifyAndConsumeSubmissionOtp({
-          channel: otpChannel,
-          target: otpTarget,
-          purpose: 'register',
-          otpCode,
-          otpVerificationToken,
-        });
-      } catch (err) {
-        return res.status(err.status || 400).json({ error: err.message });
+      let phoneVerifiedFlag = 0;
+      let emailVerifiedFlag = 0;
+      let totpSecretToSave = null;
+      let totpEnabledFlag = 0;
+
+      const usingTotp = verificationMode === 'totp' || Boolean(totpSetupToken || totpCode);
+      if (usingTotp) {
+        const setup = verifyTotpSetupToken(totpSetupToken);
+        if (!setup?.secret) {
+          return res.status(400).json({
+            error: 'Authenticator setup expired. Please tap New Setup Key, add it to your Authenticator app, and enter the 6-digit code.',
+          });
+        }
+        if (!verifyTotpCode(setup.secret, totpCode).valid) {
+          return res.status(400).json({
+            error: 'Invalid 6-digit Authenticator OTP. Open Google Authenticator / Microsoft Authenticator and enter the current 6 digits.',
+          });
+        }
+        totpSecretToSave = setup.secret;
+        totpEnabledFlag = 1;
+      } else {
+        let otpResult;
+        try {
+          otpResult = await verifyAndConsumeSubmissionOtp({
+            channel: otpChannel,
+            target: otpTarget,
+            purpose: 'register',
+            otpCode,
+            otpVerificationToken,
+          });
+        } catch (err) {
+          return res.status(err.status || 400).json({ error: err.message });
+        }
+        phoneVerifiedFlag = otpChannel === 'phone' && otpResult.verified ? 1 : 0;
+        emailVerifiedFlag = otpChannel === 'email' && otpResult.verified ? 1 : 0;
       }
 
-      const phoneVerifiedFlag = otpChannel === 'phone' && otpResult.verified ? 1 : 0;
-      const emailVerifiedFlag = otpChannel === 'email' && otpResult.verified ? 1 : 0;
       const now = new Date().toISOString();
       const lat = typeof latitude === 'number' ? latitude : (latitude ? Number(latitude) : 16.4307);
       const lng = typeof longitude === 'number' ? longitude : (longitude ? Number(longitude) : 80.5683);
 
       const userId = await dbInsert(
-        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, phone_verified, email_verified, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, phone_verified, email_verified, totp_secret, totp_enabled, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
         [
           role,
           nameCheck.name,
@@ -793,6 +873,8 @@ export function createPublicApp({ isServerless = false } = {}) {
           Number.isFinite(lng) ? lng : 80.5683,
           phoneVerifiedFlag,
           emailVerifiedFlag,
+          totpSecretToSave,
+          totpEnabledFlag,
           now,
         ]
       );
@@ -801,7 +883,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       await clearAuthFailure(`otp:${otpChannel}:${otpTarget}`);
 
       const userRow = await dbGet(
-        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
+        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, totp_enabled, status, created_at FROM users WHERE id = ?`,
         [userId]
       );
       const user = toSafeUser(userRow);
@@ -823,8 +905,20 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/login',
     wrap(async (req, res) => {
-      const { phone, email, password, role, rememberMe, challengeToken, challengeAnswer, website, otpCode, otpVerificationToken } =
-        req.body || {};
+      const {
+        phone,
+        email,
+        password,
+        role,
+        rememberMe,
+        challengeToken,
+        challengeAnswer,
+        website,
+        verificationMode,
+        totpCode,
+        otpCode,
+        otpVerificationToken,
+      } = req.body || {};
 
       try {
         await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
@@ -870,27 +964,48 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const otpChannel = cleanEmail ? 'email' : 'phone';
       const otpTarget = cleanEmail || cleanPhone;
-      let otpResult;
-      try {
-        otpResult = await verifyAndConsumeSubmissionOtp({
-          channel: otpChannel,
-          target: otpTarget,
-          purpose: 'login',
-          otpCode,
-          otpVerificationToken,
-        });
-      } catch (err) {
-        return res.status(err.status || 400).json({ error: err.message });
-      }
-
-      if (otpResult.verified) {
-        if (otpChannel === 'phone' && !user.phone_verified) {
-          await dbRun(`UPDATE users SET phone_verified = 1 WHERE id = ?`, [user.id]);
-          user.phone_verified = 1;
+      if (user.totp_enabled) {
+        if (verificationMode === 'otp' && (otpCode || otpVerificationToken)) {
+          try {
+            await verifyAndConsumeSubmissionOtp({
+              channel: otpChannel,
+              target: otpTarget,
+              purpose: 'login',
+              otpCode,
+              otpVerificationToken,
+            });
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
+        } else if (!verifyTotpCode(user.totp_secret, totpCode).valid) {
+          await recordAuthFailure(accountBucket);
+          return res.status(400).json({
+            error: 'Enter the current 6-digit OTP from your Authenticator app (Google Authenticator).',
+            totpRequired: true,
+          });
         }
-        if (otpChannel === 'email' && !user.email_verified) {
-          await dbRun(`UPDATE users SET email_verified = 1 WHERE id = ?`, [user.id]);
-          user.email_verified = 1;
+      } else if (verificationMode === 'otp' && (otpCode || otpVerificationToken)) {
+        let otpResult;
+        try {
+          otpResult = await verifyAndConsumeSubmissionOtp({
+            channel: otpChannel,
+            target: otpTarget,
+            purpose: 'login',
+            otpCode,
+            otpVerificationToken,
+          });
+        } catch (err) {
+          return res.status(err.status || 400).json({ error: err.message });
+        }
+        if (otpResult.verified) {
+          if (otpChannel === 'phone' && !user.phone_verified) {
+            await dbRun(`UPDATE users SET phone_verified = 1 WHERE id = ?`, [user.id]);
+            user.phone_verified = 1;
+          }
+          if (otpChannel === 'email' && !user.email_verified) {
+            await dbRun(`UPDATE users SET email_verified = 1 WHERE id = ?`, [user.id]);
+            user.email_verified = 1;
+          }
         }
       }
 
@@ -909,12 +1024,24 @@ export function createPublicApp({ isServerless = false } = {}) {
     })
   );
 
-  // Auth: Reset password for mobile-phone or email accounts (verifies human challenge + OTP or registered name)
+  // Auth: Reset password for mobile-phone or email accounts (verifies human challenge + Authenticator TOTP / OTP / registered name)
   app.post(
     '/api/auth/reset-password',
     wrap(async (req, res) => {
-      const { phone, email, role, verifyValue, newPassword, challengeToken, challengeAnswer, website, otpCode, otpVerificationToken } =
-        req.body || {};
+      const {
+        phone,
+        email,
+        role,
+        verifyValue,
+        newPassword,
+        challengeToken,
+        challengeAnswer,
+        website,
+        verificationMode,
+        totpCode,
+        otpCode,
+        otpVerificationToken,
+      } = req.body || {};
 
       try {
         await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
@@ -955,20 +1082,33 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const otpChannel = cleanEmail ? 'email' : 'phone';
       const otpTarget = cleanEmail || cleanPhone;
-      let otpResult;
-      try {
-        otpResult = await verifyAndConsumeSubmissionOtp({
-          channel: otpChannel,
-          target: otpTarget,
-          purpose: 'reset',
-          otpCode,
-          otpVerificationToken,
-        });
-      } catch (err) {
-        return res.status(err.status || 400).json({ error: err.message });
+      let otpVerified = false;
+      let totpVerified = false;
+
+      if (user.totp_enabled && (verificationMode !== 'otp' || totpCode)) {
+        if (!verifyTotpCode(user.totp_secret, totpCode).valid) {
+          return res.status(400).json({
+            error: 'Enter the current 6-digit OTP from your Authenticator app to reset your password.',
+            totpRequired: true,
+          });
+        }
+        totpVerified = true;
+      } else if (verificationMode === 'otp' && (otpCode || otpVerificationToken)) {
+        try {
+          const otpResult = await verifyAndConsumeSubmissionOtp({
+            channel: otpChannel,
+            target: otpTarget,
+            purpose: 'reset',
+            otpCode,
+            otpVerificationToken,
+          });
+          otpVerified = otpResult.verified;
+        } catch (err) {
+          return res.status(err.status || 400).json({ error: err.message });
+        }
       }
 
-      if (!otpResult.verified) {
+      if (!totpVerified && !otpVerified) {
         if (!verifyValue || !String(verifyValue).trim()) {
           return res.status(400).json({ error: 'Registered full name is required to verify your account.' });
         }
@@ -984,7 +1124,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       }
 
       const verifyCol = otpChannel === 'phone' ? 'phone_verified' : 'email_verified';
-      if (otpResult.verified) {
+      if (otpVerified) {
         await dbRun(`UPDATE users SET password_hash = ?, ${verifyCol} = 1 WHERE id = ?`, [
           hashPassword(String(newPassword)),
           user.id,

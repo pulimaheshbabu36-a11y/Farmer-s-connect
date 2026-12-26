@@ -83,6 +83,7 @@ export function getVerificationStatus() {
     emailOtpConfigured: Boolean(email),
     emailOtpProvider: email?.provider || null,
     firebaseEnabled: isFirebaseAuthConfigured(),
+    totpSupported: true,
     securityCodeEnabled: true,
   };
 }

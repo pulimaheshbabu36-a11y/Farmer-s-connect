@@ -137,6 +137,105 @@ export function verifyOtpVerifiedToken(token) {
   }
 }
 
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Encode(buffer) {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+function base32Decode(str) {
+  const clean = String(str || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (const ch of clean) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+export function generateTotpSecret() {
+  return base32Encode(crypto.randomBytes(20));
+}
+
+export function buildOtpAuthUri({ label, secret, issuer = "Farmer's Connect" }) {
+  const cleanLabel = encodeURIComponent(`${issuer}:${label || 'Account'}`);
+  const cleanIssuer = encodeURIComponent(issuer);
+  return `otpauth://totp/${cleanLabel}?secret=${encodeURIComponent(secret)}&issuer=${cleanIssuer}&algorithm=SHA1&digits=6&period=30`;
+}
+
+function computeTotpForCounter(secretBase32, counter) {
+  const key = base32Decode(secretBase32);
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter), 0);
+  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binCode =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binCode % 1000000).padStart(6, '0');
+}
+
+export function verifyTotpCode(secretBase32, code, { window = 1, nowMs = Date.now() } = {}) {
+  const cleanCode = String(code || '').replace(/\s+/g, '').trim();
+  if (!secretBase32 || !/^\d{6}$/.test(cleanCode)) {
+    return { valid: false };
+  }
+  const currentStep = Math.floor(nowMs / 1000 / 30);
+  for (let offset = -window; offset <= window; offset++) {
+    const expected = computeTotpForCounter(secretBase32, currentStep + offset);
+    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(cleanCode))) {
+      return { valid: true, step: currentStep + offset };
+    }
+  }
+  return { valid: false };
+}
+
+export function signTotpSetupToken(payload, expiresInMs = 15 * 60 * 1000) {
+  const data = { ...payload, exp: Date.now() + expiresInMs };
+  const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(`totp-setup:${encoded}`).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyTotpSetupToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', SECRET).update(`totp-setup:${encoded}`).digest('base64url');
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!data.exp || data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 export function signToken(payload, isAdmin = false, expiresInDays = 7) {
   const days = Number.isFinite(Number(expiresInDays)) && Number(expiresInDays) > 0 ? Number(expiresInDays) : 7;
   const data = {
