@@ -21,6 +21,7 @@ import { useLanguage } from '../i18n';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { AccountVerificationBar } from './AccountBadges';
 import { useBackHandler, useTabHistory } from '../backNav';
 
 export default function ShopOwnerDashboard({ user, navSignal }) {
@@ -440,6 +441,11 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                   {products.filter((p) => p.is_published).length} Published Products
                 </span>
               )}
+              {shop && shop.verified === 1 && (
+                <span className="rounded-full bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800">
+                  ✓ {t('verifiedBadge')}
+                </span>
+              )}
             </div>
             <p className="text-xs text-stone-600 mt-1">
               {shop
@@ -448,6 +454,9 @@ export default function ShopOwnerDashboard({ user, navSignal }) {
                   }`
                 : t('completeShopSub')}
             </p>
+            <div className="mt-2">
+              <AccountVerificationBar user={user} />
+            </div>
           </div>
         </div>
 

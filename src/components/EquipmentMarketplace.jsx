@@ -16,6 +16,7 @@ import {
 import { apiFetch, uploadMediaToServer } from '../api';
 import { EQUIPMENT_CATEGORIES, getEquipmentCategoryMeta } from '../cropCatalog';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { VerificationBadges } from './AccountBadges';
 import { useBackHandler } from '../backNav';
 
 export default function EquipmentMarketplace({ user, location }) {
@@ -611,10 +612,18 @@ export default function EquipmentMarketplace({ user, location }) {
                     </span>
                   </div>
                   {it.description && <p className="text-xs text-stone-600 line-clamp-2">{it.description}</p>}
-                  <div className="text-[11px] text-stone-500 flex items-center gap-1">
-                    <MapPin className="h-3 w-3 text-emerald-700" />
-                    {it.seller_name} • {it.location_name}
-                    {it.distance_km !== null && ` (${it.distance_km} km)`}
+                  <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3 text-emerald-700" />
+                      {it.seller_name} • {it.location_name}
+                      {it.distance_km !== null && ` (${it.distance_km} km)`}
+                    </span>
+                    <VerificationBadges
+                      compact
+                      adminVerified={Boolean(it.seller_admin_verified)}
+                      emailVerified={Boolean(it.seller_email_verified)}
+                      phoneVerified={Boolean(it.seller_phone_verified)}
+                    />
                   </div>
                 </div>
 

@@ -248,11 +248,22 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     refreshAll();
   }
 
-  async function toggleUserStatus(id, current) {
+  async function toggleUserStatus(id, current, verify = false) {
+    const nextStatus = current === 'active' ? 'suspended' : 'active';
     await adminApi(`/users/${id}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status: current === 'active' ? 'suspended' : 'active' }),
+      body: JSON.stringify({ status: nextStatus, verify }),
     });
+    flash(nextStatus === 'active' && current === 'pending' ? 'Account approved and verified!' : `User status updated to ${nextStatus}.`);
+    refreshAll();
+  }
+
+  async function toggleUserVerified(id, currentVerified) {
+    await adminApi(`/users/${id}/verify`, {
+      method: 'PUT',
+      body: JSON.stringify({ verified: !currentVerified }),
+    });
+    flash(!currentVerified ? 'Account marked Admin Verified!' : 'Admin Verified badge removed.');
     refreshAll();
   }
 
@@ -513,7 +524,11 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
           ['products', `Products (${products.length})`, Package],
           ['yields', `Crop Yields (${yields.length})`, Sprout],
           ['equipment', `Equipment & Livestock (${equipment.length})`, Tractor],
-          ['users', `Users (${users.length})`, Users],
+          [
+            'users',
+            `Users (${users.length})${users.some((u) => u.status === 'pending') ? ` • ${users.filter((u) => u.status === 'pending').length} Pending` : ''}`,
+            Users,
+          ],
           ['inquiries', `Shop Orders (${inquiries.length})`, MessageSquare],
           ['feedback', `Queries & Feedback (${feedbackList.filter((f) => f.status === 'open').length})`, MessageCircleQuestion],
           ['catalog', `Barcode Catalog (${catalog.length})`, Barcode],
@@ -539,20 +554,67 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
+              ['Pending Approvals', stats.pendingApprovals ?? 0],
               ['Registered Farmers', stats.farmers],
-              ['Shop Owners / Active Shops', `${stats.shopOwners} / ${stats.shopsActive}`],
-              ['Buyers / Merchants', stats.merchants],
+              ['Shop Owners / Verified Shops', `${stats.shopOwners} / ${stats.shopsVerified ?? stats.shopsActive}`],
+              ['Buyers / Verified Merchants', `${stats.merchants} / ${stats.verifiedMerchants ?? 0}`],
               ['Published / Total Products', `${stats.productsPublished} / ${stats.productsTotal}`],
               ['Active / Total Crop Yields', `${stats.yieldsActive} / ${stats.yieldsTotal}`],
               ['Yield Offers Logged', stats.yieldOffersTotal],
-              ['Equipment & Livestock Items', `${stats.equipmentTotal} (${stats.equipmentInquiriesTotal} reqs)`],
-              ['Farmer Shop Inquiries / Open Queries', `${stats.inquiriesTotal} / ${stats.feedbackOpen}`],
+              ['Equipment / Open Queries', `${stats.equipmentTotal} / ${stats.feedbackOpen}`],
             ].map(([label, val]) => (
               <div key={label} className="rounded-2xl bg-white border border-stone-200 p-5 shadow-xs">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{label}</div>
                 <div className="text-2xl font-extrabold text-stone-900 mt-1">{val ?? 0}</div>
               </div>
             ))}
+          </div>
+
+          {Number(stats.pendingApprovals || 0) > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-sm">
+              <div className="font-bold text-amber-950">
+                ⏳ {stats.pendingApprovals} Shop Owner / Merchant account(s) waiting for Admin approval &amp; verification.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setUserRoleFilter('pending');
+                  setTab('users');
+                }}
+                className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+              >
+                Review Pending Accounts →
+              </button>
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-stone-200 bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="font-extrabold text-stone-900">Account Verification &amp; OTP Gateways</div>
+            <div className="flex flex-wrap gap-2">
+              <span
+                className={`rounded-full px-3 py-1 font-bold ${
+                  overview?.verificationStatus?.emailOtpConfigured
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-stone-100 text-stone-600'
+                }`}
+              >
+                Email OTP ({overview?.verificationStatus?.emailOtpProvider || 'Add SMTP_USER + SMTP_PASS / BREVO_API_KEY'}):{' '}
+                {overview?.verificationStatus?.emailOtpConfigured ? 'Active' : 'Inactive'}
+              </span>
+              <span
+                className={`rounded-full px-3 py-1 font-bold ${
+                  overview?.verificationStatus?.smsConfigured
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-stone-100 text-stone-600'
+                }`}
+              >
+                SMS OTP ({overview?.verificationStatus?.smsProvider || 'Add FAST2SMS_API_KEY / valid Twilio'}):{' '}
+                {overview?.verificationStatus?.smsConfigured ? 'Active' : 'Inactive'}
+              </span>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800">
+                4-Digit Security Code &amp; Admin Gate: Active
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -971,6 +1033,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
           <div className="flex flex-wrap gap-1.5">
             {[
               ['all', `All Users (${users.length})`],
+              ['pending', `Pending Approval (${users.filter((u) => u.status === 'pending').length})`],
               ['farmer', `Farmers (${users.filter((u) => u.role === 'farmer').length})`],
               ['shop_owner', `Shop Owners (${users.filter((u) => u.role === 'shop_owner').length})`],
               ['merchant', `Buyers / Merchants (${users.filter((u) => u.role === 'merchant').length})`],
@@ -980,7 +1043,11 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 type="button"
                 onClick={() => setUserRoleFilter(r)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold border ${
-                  userRoleFilter === r ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-50 text-stone-700 border-stone-200'
+                  userRoleFilter === r
+                    ? r === 'pending'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-stone-50 text-stone-700 border-stone-200'
                 }`}
               >
                 {label}
@@ -995,12 +1062,20 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 <th className="py-2 pr-3">Role</th>
                 <th className="py-2 pr-3">Phone &amp; Email</th>
                 <th className="py-2 pr-3">Location / Shop</th>
-                <th className="py-2 pr-3">Status</th>
+                <th className="py-2 pr-3">Status &amp; Verification</th>
                 <th className="py-2">Controls</th>
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((u) => (
+              {users
+                .filter((u) =>
+                  userRoleFilter === 'all'
+                    ? true
+                    : userRoleFilter === 'pending'
+                      ? u.status === 'pending'
+                      : u.role === userRoleFilter
+                )
+                .map((u) => (
                 <tr key={u.id} className="border-b border-stone-100">
                   <td className="py-3 pr-3 font-bold text-stone-900">{u.name}</td>
                   <td className="py-3 pr-3 capitalize">{u.role.replace('_', ' ')}</td>
@@ -1011,15 +1086,53 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                     {u.location_name || '-'} {u.shop_name ? `• 🏪 ${u.shop_name}` : ''}
                   </td>
                   <td className="py-3 pr-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-bold ${
-                        u.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'
-                      }`}
-                    >
-                      {u.status}
-                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-bold ${
+                          u.status === 'active'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : u.status === 'pending'
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {u.status === 'pending' ? 'pending approval' : u.status}
+                      </span>
+                      {Number(u.admin_verified) === 1 && (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 font-bold text-sky-800">Admin Verified</span>
+                      )}
+                      {Number(u.email_verified) === 1 && (
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-800">
+                          Email Verified
+                        </span>
+                      )}
+                      {Number(u.phone_verified) === 1 && (
+                        <span className="rounded-full bg-teal-50 border border-teal-200 px-2 py-0.5 font-bold text-teal-800">
+                          Phone Verified
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 space-x-1.5 whitespace-nowrap">
+                    {u.status === 'pending' ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleUserStatus(u.id, u.status, true)}
+                        className="rounded-lg bg-emerald-700 px-2.5 py-1 font-bold text-white hover:bg-emerald-800"
+                      >
+                        Approve &amp; Verify
+                      </button>
+                    ) : (
+                      (u.role === 'shop_owner' || u.role === 'merchant') && (
+                        <button
+                          type="button"
+                          onClick={() => toggleUserVerified(u.id, Number(u.admin_verified) === 1)}
+                          className="rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 font-bold text-sky-900 hover:bg-sky-100"
+                        >
+                          {Number(u.admin_verified) === 1 ? 'Unverify' : 'Verify'}
+                        </button>
+                      )
+                    )}
                     <button
                       type="button"
                       onClick={() => openPortalAs(u.role, u.id)}
@@ -1034,13 +1147,15 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                     >
                       <Edit3 className="h-3 w-3" /> Edit
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleUserStatus(u.id, u.status)}
-                      className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100"
-                    >
-                      {u.status === 'active' ? 'Suspend' : 'Activate'}
-                    </button>
+                    {u.status !== 'pending' && (
+                      <button
+                        type="button"
+                        onClick={() => toggleUserStatus(u.id, u.status)}
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100"
+                      >
+                        {u.status === 'active' ? 'Suspend' : 'Activate'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => deleteUser(u.id)}
@@ -1548,10 +1663,19 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
                 <option value="merchant">Buyer / Merchant</option>
               </select>
               <select value={editingUser.status} onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value })} className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold">
+                <option value="pending">Pending Approval</option>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
               </select>
             </div>
+            <label className="flex items-center gap-2 text-xs font-bold text-stone-700">
+              <input
+                type="checkbox"
+                checked={Boolean(editingUser.admin_verified)}
+                onChange={(e) => setEditingUser({ ...editingUser, admin_verified: e.target.checked ? 1 : 0 })}
+              />
+              Admin Verified Badge
+            </label>
             <button type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800">
               Save User Changes
             </button>

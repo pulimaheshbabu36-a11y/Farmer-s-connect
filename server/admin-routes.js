@@ -3,6 +3,7 @@ import { dbAll, dbGet, dbInsert, dbRun, logActivity } from './db.js';
 import { signToken, verifyToken, extractBearer } from './auth.js';
 import { checkAdminCode, checkAdminCredentials } from './admin-config.js';
 import { saveMediaFromDataUrl } from './image-store.js';
+import { getVerificationStatusAsync } from './otp-service.js';
 import {
   bumpAppUpdatedAt,
   createNotification,
@@ -121,8 +122,11 @@ export function createAdminRouter() {
         farmersRow,
         shopOwnersRow,
         merchantsRow,
+        pendingApprovalsRow,
+        verifiedMerchantsRow,
         shopsTotalRow,
         shopsActiveRow,
+        shopsVerifiedRow,
         productsTotalRow,
         productsPublishedRow,
         inquiriesTotalRow,
@@ -136,12 +140,16 @@ export function createAdminRouter() {
         categoryStats,
         settingsRows,
         logs,
+        verificationStatus,
       ] = await Promise.all([
         dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'farmer'`),
         dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'shop_owner'`),
         dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'merchant'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'pending'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'merchant' AND admin_verified = 1`),
         dbGet(`SELECT COUNT(*) AS cnt FROM shops`),
         dbGet(`SELECT COUNT(*) AS cnt FROM shops WHERE status = 'active'`),
+        dbGet(`SELECT COUNT(*) AS cnt FROM shops WHERE verified = 1`),
         dbGet(`SELECT COUNT(*) AS cnt FROM products`),
         dbGet(`SELECT COUNT(*) AS cnt FROM products WHERE is_published = 1`),
         dbGet(`SELECT COUNT(*) AS cnt FROM inquiries`),
@@ -155,6 +163,7 @@ export function createAdminRouter() {
         dbAll(`SELECT category, COUNT(*) AS count, SUM(quantity) AS total_stock FROM products GROUP BY category`),
         dbAll(`SELECT key, value FROM site_settings`),
         dbAll(`SELECT * FROM activity_logs ORDER BY id DESC LIMIT 40`),
+        getVerificationStatusAsync(),
       ]);
 
       const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
@@ -164,8 +173,11 @@ export function createAdminRouter() {
           farmers: Number(farmersRow?.cnt || 0),
           shopOwners: Number(shopOwnersRow?.cnt || 0),
           merchants: Number(merchantsRow?.cnt || 0),
+          pendingApprovals: Number(pendingApprovalsRow?.cnt || 0),
+          verifiedMerchants: Number(verifiedMerchantsRow?.cnt || 0),
           shopsTotal: Number(shopsTotalRow?.cnt || 0),
           shopsActive: Number(shopsActiveRow?.cnt || 0),
+          shopsVerified: Number(shopsVerifiedRow?.cnt || 0),
           productsTotal: Number(productsTotalRow?.cnt || 0),
           productsPublished: Number(productsPublishedRow?.cnt || 0),
           inquiriesTotal: Number(inquiriesTotalRow?.cnt || 0),
@@ -177,6 +189,7 @@ export function createAdminRouter() {
           catalogTotal: Number(catalogTotalRow?.cnt || 0),
           feedbackOpen: Number(feedbackOpenRow?.cnt || 0),
         },
+        verificationStatus,
         categoryStats: categoryStats.map((c) => ({
           ...c,
           count: Number(c.count || 0),
@@ -233,11 +246,12 @@ export function createAdminRouter() {
     requireAdmin,
     wrap(async (_req, res) => {
       const users = await dbAll(`
-        SELECT u.id, u.role, u.name, u.phone, u.email, u.location_name, u.status, u.created_at,
-               s.shop_name, s.id AS shop_id
+        SELECT u.id, u.role, u.name, u.phone, u.email, u.location_name,
+               u.phone_verified, u.email_verified, u.admin_verified,
+               u.status, u.created_at, s.shop_name, s.id AS shop_id, s.verified AS shop_verified
         FROM users u
         LEFT JOIN shops s ON s.owner_id = u.id
-        ORDER BY u.id DESC
+        ORDER BY CASE WHEN u.status = 'pending' THEN 0 ELSE 1 END, u.id DESC
       `);
       res.json({ users });
     })
@@ -247,12 +261,53 @@ export function createAdminRouter() {
     '/users/:id/status',
     requireAdmin,
     wrap(async (req, res) => {
-      const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
-      const user = await dbGet(`SELECT id, name, role FROM users WHERE id = ?`, [Number(req.params.id)]);
+      const rawStatus = req.body?.status;
+      const status = ['pending', 'active', 'suspended'].includes(rawStatus) ? rawStatus : 'active';
+      const user = await dbGet(`SELECT id, name, role, status, admin_verified FROM users WHERE id = ?`, [Number(req.params.id)]);
       if (!user) return res.status(404).json({ error: 'User not found.' });
-      await dbRun(`UPDATE users SET status = ? WHERE id = ?`, [status, user.id]);
-      await logActivity('admin', 'Administrator', 'user_status_changed', `Set ${user.role} "${user.name}" status to ${status}`);
-      res.json({ ok: true });
+      const approveOnActivate = status === 'active' && (user.status === 'pending' || req.body?.verify === true);
+      const nextVerified = approveOnActivate ? 1 : Number(user.admin_verified || 0);
+      await dbRun(`UPDATE users SET status = ?, admin_verified = ? WHERE id = ?`, [status, nextVerified, user.id]);
+      if (user.role === 'shop_owner' && approveOnActivate) {
+        await dbRun(`UPDATE shops SET verified = 1, status = 'active', updated_at = ? WHERE owner_id = ?`, [
+          new Date().toISOString(),
+          user.id,
+        ]);
+      }
+      if (approveOnActivate) {
+        await createNotification({
+          recipientRole: user.role,
+          recipientUserId: user.id,
+          eventType: 'account_approved',
+          title: 'Account Approved & Verified',
+          message: `Welcome ${user.name}! Your account has been approved and verified by the Farmer's Connect Admin.`,
+          linkTab: 'overview',
+        });
+      }
+      await bumpAppUpdatedAt();
+      await logActivity('admin', 'Administrator', 'user_status_changed', `Set ${user.role} "${user.name}" status to ${status} (verified=${nextVerified})`);
+      res.json({ ok: true, status, admin_verified: Boolean(nextVerified) });
+    })
+  );
+
+  router.put(
+    '/users/:id/verify',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const user = await dbGet(`SELECT id, name, role, admin_verified FROM users WHERE id = ?`, [Number(req.params.id)]);
+      if (!user) return res.status(404).json({ error: 'User not found.' });
+      const nextVerified = req.body?.verified !== undefined ? (req.body.verified ? 1 : 0) : (user.admin_verified ? 0 : 1);
+      await dbRun(`UPDATE users SET admin_verified = ? WHERE id = ?`, [nextVerified, user.id]);
+      if (user.role === 'shop_owner') {
+        await dbRun(`UPDATE shops SET verified = ?, updated_at = ? WHERE owner_id = ?`, [
+          nextVerified,
+          new Date().toISOString(),
+          user.id,
+        ]);
+      }
+      await bumpAppUpdatedAt();
+      await logActivity('admin', 'Administrator', 'user_verified_toggled', `Set ${user.role} "${user.name}" admin_verified=${nextVerified}`);
+      res.json({ ok: true, admin_verified: Boolean(nextVerified) });
     })
   );
 
@@ -262,11 +317,12 @@ export function createAdminRouter() {
     wrap(async (req, res) => {
       const user = await dbGet(`SELECT * FROM users WHERE id = ?`, [Number(req.params.id)]);
       if (!user) return res.status(404).json({ error: 'User not found.' });
-      const { name, phone, email, location_name, role, status } = req.body || {};
+      const { name, phone, email, location_name, role, status, admin_verified } = req.body || {};
       const nextRole = ['farmer', 'shop_owner', 'merchant'].includes(role) ? role : user.role;
-      const nextStatus = ['active', 'suspended'].includes(status) ? status : user.status;
+      const nextStatus = ['pending', 'active', 'suspended'].includes(status) ? status : user.status;
+      const nextVerified = admin_verified !== undefined ? (admin_verified ? 1 : 0) : Number(user.admin_verified || 0);
       await dbRun(
-        `UPDATE users SET name = ?, phone = ?, email = ?, location_name = ?, role = ?, status = ? WHERE id = ?`,
+        `UPDATE users SET name = ?, phone = ?, email = ?, location_name = ?, role = ?, status = ?, admin_verified = ? WHERE id = ?`,
         [
           name ? String(name).trim() : user.name,
           phone ? String(phone).trim() : user.phone,
@@ -274,9 +330,18 @@ export function createAdminRouter() {
           location_name !== undefined ? String(location_name || '').trim() : user.location_name,
           nextRole,
           nextStatus,
+          nextVerified,
           user.id,
         ]
       );
+      if (nextRole === 'shop_owner') {
+        await dbRun(`UPDATE shops SET verified = ?, updated_at = ? WHERE owner_id = ?`, [
+          nextVerified,
+          new Date().toISOString(),
+          user.id,
+        ]);
+      }
+      await bumpAppUpdatedAt();
       await logActivity('admin', 'Administrator', 'user_updated', `Updated user #${user.id} (${name || user.name})`);
       res.json({ ok: true });
     })
@@ -374,6 +439,9 @@ export function createAdminRouter() {
           shop.id,
         ]
       );
+      if (b.verified !== undefined) {
+        await dbRun(`UPDATE users SET admin_verified = ? WHERE id = ?`, [nextVerified, shop.owner_id]);
+      }
       await bumpAppUpdatedAt();
       await logActivity('admin', 'Administrator', 'shop_moderated', `Updated "${b.shop_name || shop.shop_name}" (status=${nextStatus}, verified=${nextVerified})`);
       res.json({ ok: true });

@@ -207,6 +207,11 @@ export default function AuthSection({ onAuthSuccess }) {
         rememberMe,
       }),
     });
+    if (data.pendingApproval) {
+      setInfoMsg(data.message || t('shopMerchantApprovalNotice'));
+      setMode('login');
+      return;
+    }
     setToken(data.token, rememberMe);
     applyRememberedPersistence(data.user);
     onAuthSuccess(data.user);
@@ -391,6 +396,14 @@ export default function AuthSection({ onAuthSuccess }) {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+      if (data.pendingApproval) {
+        setInfoMsg(data.message || t('shopMerchantApprovalNotice'));
+        setForm((prev) => ({ ...prev, password: '' }));
+        setChallengeAnswer('');
+        resetOtpState();
+        setMode('login');
+        return;
+      }
       setToken(data.token, rememberMe);
       applyRememberedPersistence(data.user);
       onAuthSuccess(data.user);
@@ -858,6 +871,12 @@ export default function AuthSection({ onAuthSuccess }) {
               </>
             )}
 
+            {mode === 'register' && (role === 'shop_owner' || role === 'merchant') && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] font-semibold text-amber-950">
+                {t('shopMerchantApprovalNotice')}
+              </div>
+            )}
+
             {renderOtpVerification()}
             {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}
 
@@ -1041,6 +1060,12 @@ export default function AuthSection({ onAuthSuccess }) {
               />
               <span>{t('remember30Days')}</span>
             </label>
+
+            {mode === 'register' && (role === 'shop_owner' || role === 'merchant') && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] font-semibold text-amber-950">
+                {t('shopMerchantApprovalNotice')}
+              </div>
+            )}
 
             {renderOtpVerification()}
             {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}

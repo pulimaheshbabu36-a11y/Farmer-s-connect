@@ -17,6 +17,7 @@ import { apiFetch } from '../api';
 import { CROP_CATEGORIES, getCropCategoryMeta } from '../cropCatalog';
 import EquipmentMarketplace from './EquipmentMarketplace';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { AccountVerificationBar } from './AccountBadges';
 import { loadActiveLocation, saveActiveLocation } from '../locationUtils';
 import { useBackHandler, useTabHistory } from '../backNav';
 
@@ -129,6 +130,9 @@ export default function MerchantDashboard({ user, navSignal }) {
             <p className="text-xs text-stone-600 mt-0.5">
               Inspect farmer crop yields with sample photos &amp; videos, verify available stock, and send direct buy offers.
             </p>
+            <div className="mt-2">
+              <AccountVerificationBar user={user} />
+            </div>
           </div>
           <IndiaLocationPicker
             mode="bar"

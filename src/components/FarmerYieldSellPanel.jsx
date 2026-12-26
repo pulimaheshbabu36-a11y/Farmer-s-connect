@@ -16,6 +16,7 @@ import {
 import { apiFetch, uploadMediaToServer } from '../api';
 import { CROP_CATEGORIES, YIELD_UNITS, getCropCategoryMeta } from '../cropCatalog';
 import IndiaLocationPicker from './IndiaLocationPicker';
+import { VerificationBadges } from './AccountBadges';
 
 const OFFER_STATUS_META = {
   new: { label: 'New Buyer Offer', cls: 'bg-sky-100 text-sky-800' },
@@ -533,9 +534,15 @@ export default function FarmerYieldSellPanel({ user, location }) {
                   return (
                     <div key={o.id} className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-extrabold text-stone-900">{o.buyer_name}</span>
-                          <span className="ml-2 text-xs text-stone-500">({o.buyer_location || 'Merchant'})</span>
+                          <span className="text-xs text-stone-500">({o.buyer_location || 'Merchant'})</span>
+                          <VerificationBadges
+                            compact
+                            adminVerified={Boolean(o.buyer_admin_verified)}
+                            emailVerified={Boolean(o.buyer_email_verified)}
+                            phoneVerified={Boolean(o.buyer_phone_verified)}
+                          />
                         </div>
                         <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${st.cls}`}>{st.label}</span>
                       </div>

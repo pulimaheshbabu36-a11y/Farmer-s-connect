@@ -92,11 +92,16 @@ function requireUser(roles = []) {
       return res.status(401).json({ error: 'Authentication required. Please log in.' });
     }
     const user = await dbGet(
-      `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
+      `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, admin_verified, status, created_at FROM users WHERE id = ?`,
       [decoded.userId]
     );
     if (!user) {
       return res.status(401).json({ error: 'Account not found.' });
+    }
+    if (user.status === 'pending') {
+      return res.status(403).json({
+        error: 'Your account is waiting for Admin approval. You can access your portal once approved.',
+      });
     }
     if (user.status !== 'active') {
       return res.status(403).json({ error: 'Your account has been suspended by the administrator.' });
@@ -131,9 +136,15 @@ function toSafeUser(user) {
     longitude: user.longitude,
     phone_verified: Boolean(user.phone_verified),
     email_verified: Boolean(user.email_verified),
+    admin_verified: Boolean(user.admin_verified),
     status: user.status,
     created_at: user.created_at,
   };
+}
+
+function getPendingApprovalMessage(role) {
+  const roleDisplay = role === 'shop_owner' ? 'Shop Owner' : 'Buyer / Merchant';
+  return `Your ${roleDisplay} account is pending Admin approval. You can sign in once the administrator approves and verifies your account.`;
 }
 
 function normalizeOtpTarget({ channel, target, strictPhone = false }) {
@@ -778,13 +789,15 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const phoneVerifiedFlag = otpChannel === 'phone' && otpResult.verified ? 1 : 0;
       const emailVerifiedFlag = otpChannel === 'email' && otpResult.verified ? 1 : 0;
+      const requiresAdminApproval = role === 'shop_owner' || role === 'merchant';
+      const initialStatus = requiresAdminApproval ? 'pending' : 'active';
       const now = new Date().toISOString();
       const lat = typeof latitude === 'number' ? latitude : (latitude ? Number(latitude) : 16.4307);
       const lng = typeof longitude === 'number' ? longitude : (longitude ? Number(longitude) : 80.5683);
 
       const userId = await dbInsert(
-        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, phone_verified, email_verified, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, phone_verified, email_verified, admin_verified, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id`,
         [
           role,
           nameCheck.name,
@@ -796,6 +809,7 @@ export function createPublicApp({ isServerless = false } = {}) {
           Number.isFinite(lng) ? lng : 80.5683,
           phoneVerifiedFlag,
           emailVerifiedFlag,
+          initialStatus,
           now,
         ]
       );
@@ -804,14 +818,33 @@ export function createPublicApp({ isServerless = false } = {}) {
       await clearAuthFailure(`otp:${otpChannel}:${otpTarget}`);
 
       const userRow = await dbGet(
-        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
+        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, admin_verified, status, created_at FROM users WHERE id = ?`,
         [userId]
       );
       const user = toSafeUser(userRow);
+      const roleDisplay = role === 'shop_owner' ? 'Shop Owner' : role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
+
+      if (requiresAdminApproval) {
+        await createNotification({
+          recipientRole: 'admin',
+          recipientUserId: null,
+          eventType: 'account_approval',
+          title: `Approval Needed: New ${roleDisplay}`,
+          message: `${user.name} (${cleanEmail || finalPhone}) registered as ${roleDisplay} and awaits Admin approval & verification.`,
+          linkTab: 'users',
+          referenceId: user.id,
+        });
+        await logActivity(role, user.name, 'account_pending_approval', `${roleDisplay} awaiting Admin approval (${cleanEmail || finalPhone})`);
+        return res.status(202).json({
+          pendingApproval: true,
+          message: `${roleDisplay} account submitted! Admin must approve and verify your account before you can sign in.`,
+          user,
+        });
+      }
+
       const rememberDays = rememberMe === false ? 1 : 30;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
 
-      const roleDisplay = role === 'shop_owner' ? 'Shop Owner' : role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
       await logActivity(role, user.name, 'user_registered', `${roleDisplay} registered (${cleanEmail || finalPhone})`);
       res.status(201).json({
         token,
@@ -866,6 +899,9 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(403).json({
           error: `This account is registered as a ${regLabel}. Please switch to the correct login tab.`,
         });
+      }
+      if (user.status === 'pending') {
+        return res.status(403).json({ error: getPendingApprovalMessage(user.role) });
       }
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
@@ -952,6 +988,9 @@ export function createPublicApp({ isServerless = false } = {}) {
           error: `This account is registered under the ${regLabel} section.`,
         });
       }
+      if (user.status === 'pending') {
+        return res.status(403).json({ error: getPendingApprovalMessage(user.role) });
+      }
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'Account is suspended. Please contact support.' });
       }
@@ -1033,6 +1072,9 @@ export function createPublicApp({ isServerless = false } = {}) {
             error: `This account is already registered as a ${regLabel}. Please switch to the ${regLabel} tab.`,
           });
         }
+        if (user.status === 'pending') {
+          return res.status(403).json({ error: getPendingApprovalMessage(user.role) });
+        }
         if (user.status !== 'active') {
           return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
         }
@@ -1060,10 +1102,11 @@ export function createPublicApp({ isServerless = false } = {}) {
           (decoded.email ? decoded.email.split('@')[0] : 'Farmer User');
         const lat = typeof latitude === 'number' ? latitude : latitude ? Number(latitude) : 16.4307;
         const lng = typeof longitude === 'number' ? longitude : longitude ? Number(longitude) : 80.5683;
+        const requiresAdminApproval = role === 'shop_owner' || role === 'merchant';
 
         const userId = await dbInsert(
-          `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, email_verified, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+          `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, email_verified, admin_verified, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id`,
           [
             role,
             displayName,
@@ -1075,11 +1118,29 @@ export function createPublicApp({ isServerless = false } = {}) {
             Number.isFinite(lat) ? lat : 16.4307,
             Number.isFinite(lng) ? lng : 80.5683,
             decoded.email_verified ? 1 : 0,
+            requiresAdminApproval ? 'pending' : 'active',
             now,
           ]
         );
         user = await dbGet(`SELECT * FROM users WHERE id = ?`, [userId]);
         const fbRoleLabel = role === 'shop_owner' ? 'Shop Owner' : role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
+        if (requiresAdminApproval) {
+          await createNotification({
+            recipientRole: 'admin',
+            recipientUserId: null,
+            eventType: 'account_approval',
+            title: `Approval Needed: New ${fbRoleLabel}`,
+            message: `${user.name} (${decoded.email || cleanPhone}) signed up as ${fbRoleLabel} and awaits Admin approval.`,
+            linkTab: 'users',
+            referenceId: user.id,
+          });
+          await logActivity(role, user.name, 'account_pending_approval', `${fbRoleLabel} awaiting Admin approval (${decoded.email || decoded.uid})`);
+          return res.status(202).json({
+            pendingApproval: true,
+            message: `${fbRoleLabel} account submitted! Admin must approve and verify your account before you can sign in.`,
+            user: toSafeUser(user),
+          });
+        }
         await logActivity(
           role,
           user.name,
@@ -1102,6 +1163,99 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.get('/api/auth/me', requireUser(), (req, res) => {
     res.json({ user: req.user });
   });
+
+  // Signed-in users: Send Email OTP to verify / attach an email address for free (Gmail SMTP / Brevo / Resend)
+  app.post(
+    '/api/auth/email-otp/send',
+    requireUser(),
+    wrap(async (req, res) => {
+      const cleanEmail = String(req.body?.email || req.user.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      const conflict = await dbGet(`SELECT id FROM users WHERE LOWER(email) = ? AND id != ?`, [cleanEmail, req.user.id]);
+      if (conflict) {
+        return res.status(409).json({ error: 'This email address is already linked to another account.' });
+      }
+      const targetBucket = `otp:email:${cleanEmail}`;
+      try {
+        await checkAuthRateLimit(targetBucket);
+      } catch (err) {
+        return res.status(err.status || 429).json({ error: err.message });
+      }
+      const recent = await dbGet(
+        `SELECT created_at FROM otp_verifications WHERE channel = 'email' AND target = ? AND purpose = 'register' AND used_at IS NULL ORDER BY id DESC LIMIT 1`,
+        [cleanEmail]
+      );
+      if (recent?.created_at) {
+        const elapsed = Date.now() - new Date(recent.created_at).getTime();
+        if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+          const waitSec = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000));
+          return res.status(429).json({ error: `Please wait ${waitSec}s before requesting another OTP.` });
+        }
+      }
+      const code = String(crypto.randomInt(100000, 1000000));
+      const nowIso = new Date().toISOString();
+      const expiresIso = new Date(Date.now() + OTP_EXPIRY_MS).toISOString();
+      await dbRun(
+        `UPDATE otp_verifications SET used_at = ? WHERE channel = 'email' AND target = ? AND purpose = 'register' AND used_at IS NULL`,
+        [nowIso, cleanEmail]
+      );
+      const otpId = await dbInsert(
+        `INSERT INTO otp_verifications (channel, target, purpose, code_hash, attempts, expires_at, created_at)
+         VALUES ('email', ?, 'register', ?, 0, ?, ?) RETURNING id`,
+        [cleanEmail, hashOtpCode('email', cleanEmail, 'register', code), expiresIso, nowIso]
+      );
+      try {
+        const delivery = await sendEmailOtp({ email: cleanEmail, code, purpose: 'register' });
+        await recordAuthFailure(targetBucket);
+        res.json({
+          ok: true,
+          provider: delivery.provider,
+          maskedTarget: maskContactTarget('email', cleanEmail),
+          cooldownSeconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
+        });
+      } catch (err) {
+        await dbRun(`DELETE FROM otp_verifications WHERE id = ?`, [otpId]).catch(() => {});
+        return res.status(err.status || 502).json({ error: err.message });
+      }
+    })
+  );
+
+  // Signed-in users: Verify 6-digit Email OTP and mark email_verified = 1
+  app.post(
+    '/api/auth/email-otp/verify',
+    requireUser(),
+    wrap(async (req, res) => {
+      const cleanEmail = String(req.body?.email || req.user.email || '').trim().toLowerCase();
+      const cleanCode = String(req.body?.code || '').replace(/\s+/g, '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !/^\d{6}$/.test(cleanCode)) {
+        return res.status(400).json({ error: 'Valid email address and 6-digit OTP are required.' });
+      }
+      const conflict = await dbGet(`SELECT id FROM users WHERE LOWER(email) = ? AND id != ?`, [cleanEmail, req.user.id]);
+      if (conflict) {
+        return res.status(409).json({ error: 'This email address is already linked to another account.' });
+      }
+      const row = await dbGet(
+        `SELECT * FROM otp_verifications WHERE channel = 'email' AND target = ? AND purpose = 'register' AND used_at IS NULL ORDER BY id DESC LIMIT 1`,
+        [cleanEmail]
+      );
+      try {
+        await verifyOtpRowMatches(row, cleanCode);
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+      const nowIso = new Date().toISOString();
+      await dbRun(`UPDATE otp_verifications SET verified_at = ?, used_at = ? WHERE id = ?`, [nowIso, nowIso, row.id]);
+      await dbRun(`UPDATE users SET email = ?, email_verified = 1 WHERE id = ?`, [cleanEmail, req.user.id]);
+      await clearAuthFailure(`otp:email:${cleanEmail}`);
+      const updatedUser = await dbGet(
+        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, admin_verified, status, created_at FROM users WHERE id = ?`,
+        [req.user.id]
+      );
+      res.json({ ok: true, user: toSafeUser(updatedUser) });
+    })
+  );
 
   // Self-service account deletion (required by Google Play Store policy)
   app.delete(
@@ -1280,7 +1434,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       } else {
         await dbInsert(
           `INSERT INTO shops (owner_id, shop_name, contact_number, whatsapp_number, address, city, district, pincode, latitude, longitude, google_maps_url, delivery_available, delivery_notes, photos_json, status, verified, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?) RETURNING id`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?) RETURNING id`,
           [
             req.user.id,
             String(shop_name).trim(),
@@ -1296,6 +1450,7 @@ export function createPublicApp({ isServerless = false } = {}) {
             delivery_available ? 1 : 0,
             delivery_notes ? String(delivery_notes).trim() : '',
             photosJson,
+            req.user.admin_verified ? 1 : 0,
             now,
             now,
           ]
@@ -1697,7 +1852,7 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const [shops, publishedProducts] = await Promise.all([
         dbAll(`
-          SELECT s.*, u.name AS owner_name
+          SELECT s.*, u.name AS owner_name, u.admin_verified AS owner_admin_verified, u.email_verified AS owner_email_verified, u.phone_verified AS owner_phone_verified
           FROM shops s
           JOIN users u ON u.id = s.owner_id
           WHERE s.status = 'active' AND u.status = 'active'
@@ -1751,7 +1906,7 @@ export function createPublicApp({ isServerless = false } = {}) {
       const lat = req.query.lat ? Number(req.query.lat) : req.user.latitude;
       const lng = req.query.lng ? Number(req.query.lng) : req.user.longitude;
       const shop = await dbGet(
-        `SELECT s.*, u.name AS owner_name
+        `SELECT s.*, u.name AS owner_name, u.admin_verified AS owner_admin_verified, u.email_verified AS owner_email_verified, u.phone_verified AS owner_phone_verified
          FROM shops s
          JOIN users u ON u.id = s.owner_id
          WHERE s.id = ? AND s.status = 'active' AND u.status = 'active'`,

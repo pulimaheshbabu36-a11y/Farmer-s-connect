@@ -320,6 +320,7 @@ export function mountMarketplaceRoutes(app, { requireUser, haversineKm }) {
       const offer = await dbGet(
         `SELECT o.*, cy.crop_name, cy.variety_type, cy.unit, cy.price_per_unit AS asking_price,
                 b.name AS buyer_name, b.phone AS buyer_phone, b.location_name AS buyer_location,
+                b.admin_verified AS buyer_admin_verified, b.email_verified AS buyer_email_verified, b.phone_verified AS buyer_phone_verified,
                 f.name AS farmer_name, f.phone AS farmer_phone
          FROM yield_offers o
          JOIN crop_yields cy ON cy.id = o.yield_id
@@ -340,6 +341,7 @@ export function mountMarketplaceRoutes(app, { requireUser, haversineKm }) {
       const offers = await dbAll(
         `SELECT o.*, cy.crop_name, cy.crop_category, cy.variety_type, cy.unit, cy.price_per_unit AS asking_price, cy.photos_json,
                 b.name AS buyer_name, b.phone AS buyer_phone, b.location_name AS buyer_location, b.role AS buyer_role,
+                b.admin_verified AS buyer_admin_verified, b.email_verified AS buyer_email_verified, b.phone_verified AS buyer_phone_verified,
                 f.name AS farmer_name, f.phone AS farmer_phone, f.location_name AS farmer_location
          FROM yield_offers o
          JOIN crop_yields cy ON cy.id = o.yield_id
@@ -439,7 +441,8 @@ export function mountMarketplaceRoutes(app, { requireUser, haversineKm }) {
       const lng = req.query.lng ? Number(req.query.lng) : req.user.longitude;
 
       let sql = `
-        SELECT fe.*, u.name AS seller_name, u.role AS seller_role
+        SELECT fe.*, u.name AS seller_name, u.role AS seller_role,
+               u.admin_verified AS seller_admin_verified, u.email_verified AS seller_email_verified, u.phone_verified AS seller_phone_verified
         FROM farm_equipment fe
         JOIN users u ON u.id = fe.seller_id
         WHERE u.status = 'active'

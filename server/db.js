@@ -150,7 +150,8 @@ async function initializeSchemaAndSeed() {
       longitude DOUBLE PRECISION,
       phone_verified INTEGER NOT NULL DEFAULT 0,
       email_verified INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+      admin_verified INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('pending', 'active', 'suspended')),
       created_at TEXT NOT NULL
     );
 
@@ -396,6 +397,7 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified INTEGER NOT NULL DEFAULT 0;`);
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;`);
+    await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_verified INTEGER NOT NULL DEFAULT 0;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS photos_json TEXT NOT NULL DEFAULT '[]';`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS video_url TEXT;`);
@@ -406,11 +408,36 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS updated_at TEXT;`);
     await rawExec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;`);
     await rawExec(`ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('farmer', 'shop_owner', 'merchant'));`);
+    await rawExec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check;`);
+    await rawExec(`ALTER TABLE users ADD CONSTRAINT users_status_check CHECK (status IN ('pending', 'active', 'suspended'));`);
     await rawExec(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_role_check;`);
     await rawExec(`ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_role_check CHECK (recipient_role IN ('farmer', 'shop_owner', 'merchant', 'admin', 'all'));`);
+    await rawExec(`
+      UPDATE users SET admin_verified = 1
+      WHERE role = 'shop_owner' AND status = 'active' AND admin_verified = 0
+        AND EXISTS (SELECT 1 FROM shops s WHERE s.owner_id = users.id AND s.verified = 1);
+    `);
   } else {
+    const userColsBefore = await rawAll(`PRAGMA table_info(users)`);
+    if (!userColsBefore.some((c) => c.name === 'firebase_uid')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN firebase_uid TEXT;`);
+    }
+    if (!userColsBefore.some((c) => c.name === 'phone_verified')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 0;`);
+    }
+    if (!userColsBefore.some((c) => c.name === 'email_verified')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;`);
+    }
+    if (!userColsBefore.some((c) => c.name === 'admin_verified')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN admin_verified INTEGER NOT NULL DEFAULT 0;`);
+    }
+    await rawExec(`
+      UPDATE users SET admin_verified = 1
+      WHERE role = 'shop_owner' AND status = 'active' AND admin_verified = 0
+        AND EXISTS (SELECT 1 FROM shops s WHERE s.owner_id = users.id AND s.verified = 1);
+    `);
     const usersSchema = await rawGet(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`);
-    if (usersSchema?.sql && !usersSchema.sql.includes("'merchant'")) {
+    if (usersSchema?.sql && (!usersSchema.sql.includes("'merchant'") || !usersSchema.sql.includes("'pending'"))) {
       await rawExec(`
         PRAGMA foreign_keys = OFF;
         BEGIN;
@@ -425,11 +452,14 @@ async function initializeSchemaAndSeed() {
           location_name TEXT,
           latitude DOUBLE PRECISION,
           longitude DOUBLE PRECISION,
-          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
+          phone_verified INTEGER NOT NULL DEFAULT 0,
+          email_verified INTEGER NOT NULL DEFAULT 0,
+          admin_verified INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('pending', 'active', 'suspended')),
           created_at TEXT NOT NULL
         );
-        INSERT INTO users_new (id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at)
-        SELECT id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at FROM users;
+        INSERT INTO users_new (id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, phone_verified, email_verified, admin_verified, status, created_at)
+        SELECT id, role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, COALESCE(phone_verified, 0), COALESCE(email_verified, 0), COALESCE(admin_verified, 0), status, created_at FROM users;
         DROP TABLE users;
         ALTER TABLE users_new RENAME TO users;
         COMMIT;
@@ -460,16 +490,6 @@ async function initializeSchemaAndSeed() {
         COMMIT;
         PRAGMA foreign_keys = ON;
       `);
-    }
-    const userCols = await rawAll(`PRAGMA table_info(users)`);
-    if (!userCols.some((c) => c.name === 'firebase_uid')) {
-      await rawExec(`ALTER TABLE users ADD COLUMN firebase_uid TEXT;`);
-    }
-    if (!userCols.some((c) => c.name === 'phone_verified')) {
-      await rawExec(`ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 0;`);
-    }
-    if (!userCols.some((c) => c.name === 'email_verified')) {
-      await rawExec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;`);
     }
     const prodCols = await rawAll(`PRAGMA table_info(products)`);
     if (!prodCols.some((c) => c.name === 'image_url')) {
