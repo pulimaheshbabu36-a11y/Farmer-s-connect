@@ -11,11 +11,20 @@ import {
   signChallengeToken,
   verifyChallengeToken,
   hashChallengeAnswer,
+  hashOtpCode,
+  signOtpVerifiedToken,
+  verifyOtpVerifiedToken,
   signToken,
   verifyToken,
   extractBearer,
   verifyFirebaseIdToken,
 } from './auth.js';
+import {
+  getVerificationStatus,
+  maskContactTarget,
+  sendMobileOtp,
+  sendEmailOtp,
+} from './otp-service.js';
 import { createAdminRouter } from './admin-routes.js';
 import { sendAdminQueryEmail } from './mailer.js';
 import { generateGuideResponse } from './ai-guide.js';
@@ -83,7 +92,7 @@ function requireUser(roles = []) {
       return res.status(401).json({ error: 'Authentication required. Please log in.' });
     }
     const user = await dbGet(
-      `SELECT id, role, name, phone, email, location_name, latitude, longitude, status, created_at FROM users WHERE id = ?`,
+      `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
       [decoded.userId]
     );
     if (!user) {
@@ -95,16 +104,135 @@ function requireUser(roles = []) {
     if (roles.length > 0 && !roles.includes(user.role)) {
       return res.status(403).json({ error: 'Access denied for your account role.' });
     }
-    req.user = user;
+    req.user = toSafeUser(user);
     next();
   });
 }
 
 const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000;
 const CHALLENGE_MIN_FILL_MS = 700;
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
 const AUTH_MAX_FAILURES = 5;
 const AUTH_LOCKOUT_MS = 5 * 60 * 1000;
 const FAKE_NAMES = new Set(['test', 'testing', 'asdf', 'qwerty', 'admin', 'fake', 'user', 'demo', 'null', 'undefined', 'abcd', 'aaaa', 'xxxx']);
+
+function toSafeUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    role: user.role,
+    name: user.name,
+    phone: user.phone,
+    email: user.email,
+    location_name: user.location_name,
+    latitude: user.latitude,
+    longitude: user.longitude,
+    phone_verified: Boolean(user.phone_verified),
+    email_verified: Boolean(user.email_verified),
+    status: user.status,
+    created_at: user.created_at,
+  };
+}
+
+function normalizeOtpTarget({ channel, target, strictPhone = false }) {
+  if (channel === 'phone') {
+    const norm = normalizePhoneNumber(target, { strict: strictPhone });
+    return { valid: norm.valid, target: norm.dbPhone || '', error: norm.error };
+  }
+  if (channel === 'email') {
+    const cleanEmail = String(target || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      return { valid: false, target: '', error: 'Please enter a valid email address.' };
+    }
+    return { valid: true, target: cleanEmail };
+  }
+  return { valid: false, target: '', error: 'Verification channel must be phone or email.' };
+}
+
+async function verifyOtpRowMatches(row, cleanCode) {
+  if (!row) {
+    const err = new Error('OTP not found or expired. Please tap Send OTP again.');
+    err.status = 400;
+    throw err;
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    const err = new Error('OTP expired. Please tap Send OTP for a new 6-digit code.');
+    err.status = 400;
+    throw err;
+  }
+  if (Number(row.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+    const err = new Error('Too many wrong OTP attempts. Please tap Send OTP for a new code.');
+    err.status = 429;
+    throw err;
+  }
+  const actualHash = hashOtpCode(row.channel, row.target, row.purpose, cleanCode);
+  const expectedHash = String(row.code_hash || '');
+  if (
+    actualHash.length !== expectedHash.length ||
+    !crypto.timingSafeEqual(Buffer.from(actualHash, 'hex'), Buffer.from(expectedHash, 'hex'))
+  ) {
+    await dbRun(`UPDATE otp_verifications SET attempts = attempts + 1 WHERE id = ?`, [row.id]);
+    const remaining = Math.max(0, OTP_MAX_ATTEMPTS - (Number(row.attempts || 0) + 1));
+    const err = new Error(
+      remaining > 0
+        ? `Incorrect 6-digit OTP (${remaining} attempt(s) left).`
+        : 'Too many wrong OTP attempts. Please tap Send OTP for a new code.'
+    );
+    err.status = remaining > 0 ? 400 : 429;
+    throw err;
+  }
+}
+
+async function verifyAndConsumeSubmissionOtp({ channel, target, purpose, otpCode, otpVerificationToken }) {
+  const status = getVerificationStatus();
+  const channelConfigured = channel === 'phone' ? status.smsConfigured : status.emailOtpConfigured;
+  if (!channelConfigured) {
+    return { verified: false, otpRequired: false };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (otpVerificationToken) {
+    const decoded = verifyOtpVerifiedToken(otpVerificationToken);
+    if (!decoded || decoded.channel !== channel || decoded.target !== target || decoded.purpose !== purpose) {
+      const err = new Error('OTP verification token is invalid or expired. Please request a fresh OTP.');
+      err.status = 400;
+      throw err;
+    }
+    const row = await dbGet(
+      `SELECT id, expires_at, used_at FROM otp_verifications WHERE id = ? AND channel = ? AND target = ? AND purpose = ?`,
+      [decoded.otpId, channel, target, purpose]
+    );
+    if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) {
+      const err = new Error('OTP verification already used or expired. Please request a new OTP.');
+      err.status = 400;
+      throw err;
+    }
+    await dbRun(`UPDATE otp_verifications SET used_at = ? WHERE id = ?`, [nowIso, row.id]);
+    return { verified: true, otpRequired: true };
+  }
+
+  const cleanCode = String(otpCode || '').replace(/\s+/g, '').trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    const channelLabel = channel === 'phone' ? 'mobile SMS' : 'email';
+    const err = new Error(`Please tap Send OTP and enter the 6-digit ${channelLabel} verification code.`);
+    err.status = 400;
+    throw err;
+  }
+
+  const row = await dbGet(
+    `SELECT * FROM otp_verifications WHERE channel = ? AND target = ? AND purpose = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1`,
+    [channel, target, purpose]
+  );
+  await verifyOtpRowMatches(row, cleanCode);
+  await dbRun(`UPDATE otp_verifications SET verified_at = COALESCE(verified_at, ?), used_at = ? WHERE id = ?`, [
+    nowIso,
+    nowIso,
+    row.id,
+  ]);
+  return { verified: true, otpRequired: true };
+}
 
 function getClientIp(req) {
   const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -340,6 +468,12 @@ export function createPublicApp({ isServerless = false } = {}) {
     });
   });
 
+  // Public Verification Capabilities Status (SMS OTP / Email OTP / Firebase / Security Code)
+  app.get('/api/auth/verification-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getVerificationStatus());
+  });
+
   // Public Security Verification Challenge (4-digit SVG code)
   app.get('/api/auth/challenge', (_req, res) => {
     const code = String(crypto.randomInt(1000, 10000));
@@ -360,6 +494,176 @@ export function createPublicApp({ isServerless = false } = {}) {
     });
   });
 
+  // Send 6-digit OTP for Mobile Phone or Email (register / login / reset)
+  app.post(
+    '/api/auth/otp/send',
+    wrap(async (req, res) => {
+      const { channel, target, purpose, role, name, website } = req.body || {};
+      if (website && String(website).trim() !== '') {
+        return res.status(400).json({ error: 'Automated submission blocked.' });
+      }
+      if (!['phone', 'email'].includes(channel)) {
+        return res.status(400).json({ error: 'Verification channel must be phone or email.' });
+      }
+      if (!['register', 'login', 'reset'].includes(purpose)) {
+        return res.status(400).json({ error: 'Verification purpose must be register, login, or reset.' });
+      }
+
+      const norm = normalizeOtpTarget({ channel, target, strictPhone: purpose === 'register' });
+      if (!norm.valid) {
+        return res.status(400).json({ error: norm.error });
+      }
+
+      const ipBucket = `otp:ip:${getClientIp(req)}`;
+      const targetBucket = `otp:${channel}:${norm.target}`;
+      try {
+        await checkAuthRateLimit(ipBucket);
+        await checkAuthRateLimit(targetBucket);
+      } catch (err) {
+        return res.status(err.status || 429).json({ error: err.message });
+      }
+
+      if (purpose === 'register') {
+        if (name && String(name).trim()) {
+          const nameCheck = validateRealPersonName(name);
+          if (!nameCheck.valid) {
+            return res.status(400).json({ error: nameCheck.error });
+          }
+        }
+        const conflict =
+          channel === 'phone'
+            ? await dbGet(`SELECT id FROM users WHERE phone = ?`, [norm.target])
+            : await dbGet(`SELECT id FROM users WHERE LOWER(email) = ? OR phone = ?`, [
+                norm.target,
+                `email:${norm.target}`,
+              ]);
+        if (conflict) {
+          return res.status(409).json({
+            error:
+              channel === 'phone'
+                ? 'An account with this mobile number already exists. Switch to Login instead.'
+                : 'An account with this email address already exists. Switch to Login instead.',
+          });
+        }
+      } else {
+        const user =
+          channel === 'phone'
+            ? await dbGet(`SELECT id, role, status FROM users WHERE phone = ?`, [norm.target])
+            : await dbGet(`SELECT id, role, status FROM users WHERE LOWER(email) = ?`, [norm.target]);
+        if (!user) {
+          return res.status(404).json({
+            error:
+              channel === 'phone'
+                ? 'No account found with this mobile number.'
+                : 'No account found with this email address.',
+          });
+        }
+        if (role && user.role !== role) {
+          const regLabel = user.role === 'shop_owner' ? 'Shop Owner' : user.role === 'merchant' ? 'Buyer / Merchant' : 'Farmer';
+          return res.status(403).json({
+            error: `This account is registered under the ${regLabel} tab. Please switch tabs.`,
+          });
+        }
+        if (user.status !== 'active') {
+          return res.status(403).json({ error: 'This account is currently suspended.' });
+        }
+      }
+
+      const recent = await dbGet(
+        `SELECT created_at FROM otp_verifications WHERE channel = ? AND target = ? AND purpose = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1`,
+        [channel, norm.target, purpose]
+      );
+      if (recent?.created_at) {
+        const elapsed = Date.now() - new Date(recent.created_at).getTime();
+        if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+          const waitSec = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000));
+          return res.status(429).json({ error: `Please wait ${waitSec}s before requesting another OTP.` });
+        }
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const nowIso = new Date().toISOString();
+      const expiresIso = new Date(Date.now() + OTP_EXPIRY_MS).toISOString();
+      await dbRun(
+        `UPDATE otp_verifications SET used_at = ? WHERE channel = ? AND target = ? AND purpose = ? AND used_at IS NULL`,
+        [nowIso, channel, norm.target, purpose]
+      );
+      const otpId = await dbInsert(
+        `INSERT INTO otp_verifications (channel, target, purpose, code_hash, attempts, expires_at, created_at)
+         VALUES (?, ?, ?, ?, 0, ?, ?) RETURNING id`,
+        [channel, norm.target, purpose, hashOtpCode(channel, norm.target, purpose, code), expiresIso, nowIso]
+      );
+
+      try {
+        const delivery =
+          channel === 'phone'
+            ? await sendMobileOtp({ phone: norm.target, code, purpose })
+            : await sendEmailOtp({ email: norm.target, code, purpose });
+        await recordAuthFailure(targetBucket);
+        await recordAuthFailure(ipBucket);
+        await dbRun(`DELETE FROM otp_verifications WHERE expires_at < ?`, [nowIso]).catch(() => {});
+        res.json({
+          ok: true,
+          channel,
+          provider: delivery.provider,
+          maskedTarget: maskContactTarget(channel, norm.target),
+          expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+          cooldownSeconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
+        });
+      } catch (err) {
+        await dbRun(`DELETE FROM otp_verifications WHERE id = ?`, [otpId]).catch(() => {});
+        return res.status(err.status || 502).json({
+          error: err.message,
+          code: err.code || undefined,
+          gatewayError: Boolean(err.gatewayError),
+        });
+      }
+    })
+  );
+
+  // Verify 6-digit OTP and issue short-lived verificationToken
+  app.post(
+    '/api/auth/otp/verify',
+    wrap(async (req, res) => {
+      const { channel, target, purpose, code } = req.body || {};
+      if (!['phone', 'email'].includes(channel) || !['register', 'login', 'reset'].includes(purpose)) {
+        return res.status(400).json({ error: 'Invalid verification channel or purpose.' });
+      }
+      const norm = normalizeOtpTarget({ channel, target, strictPhone: purpose === 'register' });
+      if (!norm.valid) {
+        return res.status(400).json({ error: norm.error });
+      }
+      const cleanCode = String(code || '').replace(/\s+/g, '').trim();
+      if (!/^\d{6}$/.test(cleanCode)) {
+        return res.status(400).json({ error: 'Please enter the 6-digit OTP.' });
+      }
+      const row = await dbGet(
+        `SELECT * FROM otp_verifications WHERE channel = ? AND target = ? AND purpose = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1`,
+        [channel, norm.target, purpose]
+      );
+      try {
+        await verifyOtpRowMatches(row, cleanCode);
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+      const nowIso = new Date().toISOString();
+      await dbRun(`UPDATE otp_verifications SET verified_at = ? WHERE id = ?`, [nowIso, row.id]);
+      const verificationToken = signOtpVerifiedToken({
+        otpId: row.id,
+        channel,
+        target: norm.target,
+        purpose,
+      });
+      res.json({
+        ok: true,
+        verified: true,
+        channel,
+        maskedTarget: maskContactTarget(channel, norm.target),
+        verificationToken,
+      });
+    })
+  );
+
   // Check maintenance mode for non-status APIs
   app.use(
     '/api',
@@ -368,6 +672,7 @@ export function createPublicApp({ isServerless = false } = {}) {
         req.path === '/health' ||
         req.path === '/site-status' ||
         req.path === '/auth/firebase-config' ||
+        req.path === '/auth/verification-status' ||
         req.path === '/auth/challenge' ||
         req.path.startsWith('/photos/')
       ) {
@@ -401,6 +706,8 @@ export function createPublicApp({ isServerless = false } = {}) {
         challengeToken,
         challengeAnswer,
         website,
+        otpCode,
+        otpVerificationToken,
       } = req.body || {};
 
       try {
@@ -451,13 +758,30 @@ export function createPublicApp({ isServerless = false } = {}) {
         }
       }
 
+      const otpChannel = rawPhone ? 'phone' : 'email';
+      const otpTarget = rawPhone ? finalPhone : cleanEmail;
+      let otpResult;
+      try {
+        otpResult = await verifyAndConsumeSubmissionOtp({
+          channel: otpChannel,
+          target: otpTarget,
+          purpose: 'register',
+          otpCode,
+          otpVerificationToken,
+        });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+
+      const phoneVerifiedFlag = otpChannel === 'phone' && otpResult.verified ? 1 : 0;
+      const emailVerifiedFlag = otpChannel === 'email' && otpResult.verified ? 1 : 0;
       const now = new Date().toISOString();
       const lat = typeof latitude === 'number' ? latitude : (latitude ? Number(latitude) : 16.4307);
       const lng = typeof longitude === 'number' ? longitude : (longitude ? Number(longitude) : 80.5683);
 
       const userId = await dbInsert(
-        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+        `INSERT INTO users (role, name, phone, email, password_hash, location_name, latitude, longitude, phone_verified, email_verified, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
         [
           role,
           nameCheck.name,
@@ -467,16 +791,20 @@ export function createPublicApp({ isServerless = false } = {}) {
           location_name ? String(location_name).trim() : 'Guntur Region',
           Number.isFinite(lat) ? lat : 16.4307,
           Number.isFinite(lng) ? lng : 80.5683,
+          phoneVerifiedFlag,
+          emailVerifiedFlag,
           now,
         ]
       );
 
       await clearAuthFailure(`ip:${getClientIp(req)}`);
+      await clearAuthFailure(`otp:${otpChannel}:${otpTarget}`);
 
-      const user = await dbGet(
-        `SELECT id, role, name, phone, email, location_name, latitude, longitude, status, created_at FROM users WHERE id = ?`,
+      const userRow = await dbGet(
+        `SELECT id, role, name, phone, email, location_name, latitude, longitude, phone_verified, email_verified, status, created_at FROM users WHERE id = ?`,
         [userId]
       );
+      const user = toSafeUser(userRow);
       const rememberDays = rememberMe === false ? 1 : 30;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
 
@@ -495,7 +823,8 @@ export function createPublicApp({ isServerless = false } = {}) {
   app.post(
     '/api/auth/login',
     wrap(async (req, res) => {
-      const { phone, email, password, role, rememberMe, challengeToken, challengeAnswer, website } = req.body || {};
+      const { phone, email, password, role, rememberMe, challengeToken, challengeAnswer, website, otpCode, otpVerificationToken } =
+        req.body || {};
 
       try {
         await verifyHumanChallenge(req, { challengeToken, challengeAnswer, website });
@@ -539,37 +868,52 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(403).json({ error: 'Your account is currently suspended. Please contact support.' });
       }
 
+      const otpChannel = cleanEmail ? 'email' : 'phone';
+      const otpTarget = cleanEmail || cleanPhone;
+      let otpResult;
+      try {
+        otpResult = await verifyAndConsumeSubmissionOtp({
+          channel: otpChannel,
+          target: otpTarget,
+          purpose: 'login',
+          otpCode,
+          otpVerificationToken,
+        });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+
+      if (otpResult.verified) {
+        if (otpChannel === 'phone' && !user.phone_verified) {
+          await dbRun(`UPDATE users SET phone_verified = 1 WHERE id = ?`, [user.id]);
+          user.phone_verified = 1;
+        }
+        if (otpChannel === 'email' && !user.email_verified) {
+          await dbRun(`UPDATE users SET email_verified = 1 WHERE id = ?`, [user.id]);
+          user.email_verified = 1;
+        }
+      }
+
       await clearAuthFailure(accountBucket);
       await clearAuthFailure(`ip:${getClientIp(req)}`);
+      await clearAuthFailure(`otp:${otpChannel}:${otpTarget}`);
 
       const rememberDays = rememberMe ? 30 : 1;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
-      const safeUser = {
-        id: user.id,
-        role: user.role,
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        location_name: user.location_name,
-        latitude: user.latitude,
-        longitude: user.longitude,
-        status: user.status,
-        created_at: user.created_at,
-      };
       res.json({
         token,
-        user: safeUser,
+        user: toSafeUser(user),
         rememberDays,
         expiresAt: Date.now() + rememberDays * 24 * 60 * 60 * 1000,
       });
     })
   );
 
-  // Auth: Reset password for mobile-phone or email accounts (verifies human challenge + registered name/contact)
+  // Auth: Reset password for mobile-phone or email accounts (verifies human challenge + OTP or registered name)
   app.post(
     '/api/auth/reset-password',
     wrap(async (req, res) => {
-      const { phone, email, role, verifyValue, newPassword, challengeToken, challengeAnswer, website } =
+      const { phone, email, role, verifyValue, newPassword, challengeToken, challengeAnswer, website, otpCode, otpVerificationToken } =
         req.body || {};
 
       try {
@@ -585,9 +929,9 @@ export function createPublicApp({ isServerless = false } = {}) {
       }
       const cleanPhone = normPhone.valid ? normPhone.dbPhone : '';
       const cleanEmail = email ? String(email).trim().toLowerCase() : '';
-      if ((!cleanPhone && !cleanEmail) || !verifyValue || !newPassword) {
+      if ((!cleanPhone && !cleanEmail) || !newPassword) {
         return res.status(400).json({
-          error: 'Registered mobile/email, verification name, and new password are required.',
+          error: 'Registered mobile/email and new password are required.',
         });
       }
       if (String(newPassword).length < 6) {
@@ -609,20 +953,49 @@ export function createPublicApp({ isServerless = false } = {}) {
         return res.status(403).json({ error: 'Account is suspended. Please contact support.' });
       }
 
-      const verifyNorm = String(verifyValue).trim().toLowerCase();
-      const nameMatch = user.name && user.name.trim().toLowerCase() === verifyNorm;
-      const emailMatch = user.email && user.email.trim().toLowerCase() === verifyNorm;
-      const phoneMatch = user.phone && user.phone.trim().toLowerCase() === verifyNorm;
-      if (!nameMatch && !emailMatch && !phoneMatch) {
-        return res.status(403).json({
-          error: 'Registered full name or contact info did not match our records.',
+      const otpChannel = cleanEmail ? 'email' : 'phone';
+      const otpTarget = cleanEmail || cleanPhone;
+      let otpResult;
+      try {
+        otpResult = await verifyAndConsumeSubmissionOtp({
+          channel: otpChannel,
+          target: otpTarget,
+          purpose: 'reset',
+          otpCode,
+          otpVerificationToken,
         });
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
       }
 
-      await dbRun(`UPDATE users SET password_hash = ? WHERE id = ?`, [
-        hashPassword(String(newPassword)),
-        user.id,
-      ]);
+      if (!otpResult.verified) {
+        if (!verifyValue || !String(verifyValue).trim()) {
+          return res.status(400).json({ error: 'Registered full name is required to verify your account.' });
+        }
+        const verifyNorm = String(verifyValue).trim().toLowerCase();
+        const nameMatch = user.name && user.name.trim().toLowerCase() === verifyNorm;
+        const emailMatch = user.email && user.email.trim().toLowerCase() === verifyNorm;
+        const phoneMatch = user.phone && user.phone.trim().toLowerCase() === verifyNorm;
+        if (!nameMatch && !emailMatch && !phoneMatch) {
+          return res.status(403).json({
+            error: 'Registered full name or contact info did not match our records.',
+          });
+        }
+      }
+
+      const verifyCol = otpChannel === 'phone' ? 'phone_verified' : 'email_verified';
+      if (otpResult.verified) {
+        await dbRun(`UPDATE users SET password_hash = ?, ${verifyCol} = 1 WHERE id = ?`, [
+          hashPassword(String(newPassword)),
+          user.id,
+        ]);
+      } else {
+        await dbRun(`UPDATE users SET password_hash = ? WHERE id = ?`, [
+          hashPassword(String(newPassword)),
+          user.id,
+        ]);
+      }
+      await clearAuthFailure(`otp:${otpChannel}:${otpTarget}`);
       await logActivity(user.role, user.name, 'password_reset', `Password changed for ${user.email || user.phone}`);
       res.json({ ok: true, message: 'Password updated successfully! You can now sign in with your new password.' });
     })
@@ -686,8 +1059,8 @@ export function createPublicApp({ isServerless = false } = {}) {
         const lng = typeof longitude === 'number' ? longitude : longitude ? Number(longitude) : 80.5683;
 
         const userId = await dbInsert(
-          `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
+          `INSERT INTO users (role, name, phone, email, firebase_uid, password_hash, location_name, latitude, longitude, email_verified, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING id`,
           [
             role,
             displayName,
@@ -698,6 +1071,7 @@ export function createPublicApp({ isServerless = false } = {}) {
             location_name ? String(location_name).trim() : 'Guntur Region',
             Number.isFinite(lat) ? lat : 16.4307,
             Number.isFinite(lng) ? lng : 80.5683,
+            decoded.email_verified ? 1 : 0,
             now,
           ]
         );
@@ -713,21 +1087,9 @@ export function createPublicApp({ isServerless = false } = {}) {
 
       const rememberDays = rememberMe === false ? 1 : 30;
       const token = signToken({ userId: user.id, role: user.role }, false, rememberDays);
-      const safeUser = {
-        id: user.id,
-        role: user.role,
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        location_name: user.location_name,
-        latitude: user.latitude,
-        longitude: user.longitude,
-        status: user.status,
-        created_at: user.created_at,
-      };
       res.json({
         token,
-        user: safeUser,
+        user: toSafeUser(user),
         rememberDays,
         expiresAt: Date.now() + rememberDays * 24 * 60 * 60 * 1000,
       });

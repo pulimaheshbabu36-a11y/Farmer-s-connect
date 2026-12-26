@@ -108,6 +108,35 @@ export function hashChallengeAnswer(nonce, answer) {
   return crypto.createHmac('sha256', SECRET).update(`${nonce}:${String(answer || '').trim()}`).digest('hex');
 }
 
+export function hashOtpCode(channel, target, purpose, code) {
+  return crypto
+    .createHmac('sha256', SECRET)
+    .update(`otp:${channel}:${target}:${purpose}:${String(code || '').trim()}`)
+    .digest('hex');
+}
+
+export function signOtpVerifiedToken(payload, expiresInMs = 15 * 60 * 1000) {
+  const data = { ...payload, exp: Date.now() + expiresInMs };
+  const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(`otp-token:${encoded}`).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyOtpVerifiedToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', SECRET).update(`otp-token:${encoded}`).digest('base64url');
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!data.exp || data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 export function signToken(payload, isAdmin = false, expiresInDays = 7) {
   const days = Number.isFinite(Number(expiresInDays)) && Number(expiresInDays) > 0 ? Number(expiresInDays) : 7;
   const data = {

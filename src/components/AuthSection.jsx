@@ -14,6 +14,8 @@ import {
   KeyRound,
   RefreshCw,
   ShieldCheck,
+  CheckCircle2,
+  Send,
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
@@ -74,6 +76,39 @@ export default function AuthSection({ onAuthSuccess }) {
   const [challengeAnswer, setChallengeAnswer] = useState('');
   const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [challengeLoading, setChallengeLoading] = useState(false);
+  const [verifyStatus, setVerifyStatus] = useState({
+    smsConfigured: false,
+    smsProvider: null,
+    emailOtpConfigured: false,
+    emailOtpProvider: null,
+    securityCodeEnabled: true,
+  });
+  const [otpState, setOtpState] = useState({
+    sent: false,
+    sending: false,
+    verifying: false,
+    verified: false,
+    code: '',
+    verificationToken: '',
+    maskedTarget: '',
+    cooldown: 0,
+  });
+
+  const activeOtpEnabled =
+    authMethod === 'phone' ? Boolean(verifyStatus.smsConfigured) : !firebaseReady && Boolean(verifyStatus.emailOtpConfigured);
+
+  function resetOtpState() {
+    setOtpState({
+      sent: false,
+      sending: false,
+      verifying: false,
+      verified: false,
+      code: '',
+      verificationToken: '',
+      maskedTarget: '',
+      cooldown: 0,
+    });
+  }
 
   async function loadChallenge() {
     setChallengeLoading(true);
@@ -99,12 +134,32 @@ export default function AuthSection({ onAuthSuccess }) {
 
   useEffect(() => {
     loadChallenge();
+    resetOtpState();
   }, [mode]);
+
+  useEffect(() => {
+    resetOtpState();
+  }, [authMethod]);
+
+  useEffect(() => {
+    if (otpState.cooldown <= 0) return undefined;
+    const timer = setTimeout(() => {
+      setOtpState((prev) => ({ ...prev, cooldown: Math.max(0, prev.cooldown - 1) }));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [otpState.cooldown]);
 
   useEffect(() => {
     initFirebaseAuth().then(({ enabled }) => {
       setFirebaseReady(enabled);
     });
+    apiFetch('/api/auth/verification-status')
+      .then((status) => {
+        if (status && typeof status === 'object') {
+          setVerifyStatus((prev) => ({ ...prev, ...status }));
+        }
+      })
+      .catch(() => {});
     const saved = getRememberedAccount();
     if (saved) {
       setRememberedAccount(saved);
@@ -171,6 +226,76 @@ export default function AuthSection({ onAuthSuccess }) {
     }
   }
 
+  async function handleSendOtp() {
+    setError('');
+    setInfoMsg('');
+    const target = authMethod === 'phone' ? form.phone.trim() : form.email.trim();
+    if (!target) {
+      setError(authMethod === 'phone' ? 'Enter your 10-digit mobile number first.' : 'Enter your email address first.');
+      return;
+    }
+    setOtpState((prev) => ({ ...prev, sending: true }));
+    try {
+      const res = await apiFetch('/api/auth/otp/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          channel: authMethod,
+          target,
+          purpose: mode === 'forgot' ? 'reset' : mode,
+          role,
+          name: mode === 'register' ? form.name.trim() : undefined,
+          website: honeypotWebsite,
+        }),
+      });
+      setOtpState({
+        sent: true,
+        sending: false,
+        verifying: false,
+        verified: false,
+        code: '',
+        verificationToken: '',
+        maskedTarget: res.maskedTarget || target,
+        cooldown: Number(res.cooldownSeconds || 30),
+      });
+      setInfoMsg(`${t('otpSentToPrefix')} ${res.maskedTarget || target}`);
+    } catch (err) {
+      setOtpState((prev) => ({ ...prev, sending: false }));
+      setError(err.message);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    setError('');
+    setInfoMsg('');
+    const target = authMethod === 'phone' ? form.phone.trim() : form.email.trim();
+    if (!/^\d{6}$/.test(otpState.code.trim())) {
+      setError('Enter the 6-digit OTP first.');
+      return;
+    }
+    setOtpState((prev) => ({ ...prev, verifying: true }));
+    try {
+      const res = await apiFetch('/api/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          channel: authMethod,
+          target,
+          purpose: mode === 'forgot' ? 'reset' : mode,
+          code: otpState.code.trim(),
+        }),
+      });
+      setOtpState((prev) => ({
+        ...prev,
+        verifying: false,
+        verified: true,
+        verificationToken: res.verificationToken || '',
+      }));
+      setInfoMsg(t('otpVerifiedBadge'));
+    } catch (err) {
+      setOtpState((prev) => ({ ...prev, verifying: false, verified: false, verificationToken: '' }));
+      setError(err.message);
+    }
+  }
+
   async function handleForgotSubmit(e) {
     e.preventDefault();
     setError('');
@@ -198,11 +323,14 @@ export default function AuthSection({ onAuthSuccess }) {
             challengeToken: challenge.challengeToken,
             challengeAnswer: challengeAnswer.trim(),
             website: honeypotWebsite,
+            otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+            otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
           }),
         });
         setInfoMsg(res.message || 'Password updated.');
         setForm((prev) => ({ ...prev, password: '', newPassword: '', confirmPassword: '', verifyValue: '' }));
         setChallengeAnswer('');
+        resetOtpState();
         setMode('login');
       }
     } catch (err) {
@@ -244,6 +372,8 @@ export default function AuthSection({ onAuthSuccess }) {
               challengeToken: challenge.challengeToken,
               challengeAnswer: challengeAnswer.trim(),
               website: honeypotWebsite,
+              otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+              otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
             }
           : {
               phone: authMethod === 'phone' ? form.phone : undefined,
@@ -254,6 +384,8 @@ export default function AuthSection({ onAuthSuccess }) {
               challengeToken: challenge.challengeToken,
               challengeAnswer: challengeAnswer.trim(),
               website: honeypotWebsite,
+              otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+              otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
             };
       const data = await apiFetch(endpoint, {
         method: 'POST',
@@ -271,6 +403,86 @@ export default function AuthSection({ onAuthSuccess }) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function renderOtpVerification() {
+    if (authMethod === 'email' && firebaseReady) return null;
+    if (!activeOtpEnabled) {
+      return (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900">
+          {t('otpGatewayInactiveHint')}
+        </div>
+      );
+    }
+    return (
+      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
+            <KeyRound className="h-3.5 w-3.5 text-sky-700" />
+            <span>{t('otpVerificationTitle')} *</span>
+          </span>
+          {otpState.verified ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+              <CheckCircle2 className="h-3 w-3" />
+              {t('otpVerifiedBadge')}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSendOtp}
+              disabled={otpState.sending || otpState.cooldown > 0}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
+            >
+              <Send className="h-3 w-3" />
+              <span>
+                {otpState.sending
+                  ? t('sendingOtpBtn')
+                  : otpState.cooldown > 0
+                    ? `${t('resendOtpBtn')} (${otpState.cooldown}s)`
+                    : otpState.sent
+                      ? t('resendOtpBtn')
+                      : t('sendOtpBtn')}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            autoComplete="one-time-code"
+            disabled={otpState.verified}
+            value={otpState.code}
+            onChange={(e) =>
+              setOtpState((prev) => ({
+                ...prev,
+                code: e.target.value.replace(/\D/g, '').slice(0, 6),
+                verified: false,
+                verificationToken: '',
+              }))
+            }
+            placeholder={t('otpCodePlaceholder')}
+            className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-sky-600 focus:outline-none disabled:bg-emerald-50 disabled:text-emerald-900"
+            required
+          />
+          {!otpState.verified && (
+            <button
+              type="button"
+              onClick={handleVerifyOtp}
+              disabled={otpState.verifying || otpState.code.length !== 6}
+              className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+            >
+              {otpState.verifying ? t('verifyingOtpBtn') : t('verifyOtpBtn')}
+            </button>
+          )}
+        </div>
+        <p className="text-[11px] font-medium text-sky-900/80">
+          {otpState.sent ? `${t('otpSentToPrefix')} ${otpState.maskedTarget}` : t('otpEnterHint')}
+        </p>
+      </div>
+    );
   }
 
   function renderSecurityVerification() {
@@ -291,7 +503,7 @@ export default function AuthSection({ onAuthSuccess }) {
         <div className="flex items-center justify-between gap-2">
           <label className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-            <span>{t('securityCheckLabel')} *</span>
+            <span>{t('securityCheckLabel')}</span>
           </label>
           <button
             type="button"
@@ -565,7 +777,10 @@ export default function AuthSection({ onAuthSuccess }) {
                         type="tel"
                         required
                         value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        onChange={(e) => {
+                          setForm({ ...form, phone: e.target.value });
+                          resetOtpState();
+                        }}
                         placeholder="10-digit mobile number"
                         className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                       />
@@ -580,7 +795,10 @@ export default function AuthSection({ onAuthSuccess }) {
                         type="email"
                         required
                         value={form.email}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        onChange={(e) => {
+                          setForm({ ...form, email: e.target.value });
+                          resetOtpState();
+                        }}
                         placeholder="name@example.com"
                         className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                       />
@@ -588,20 +806,22 @@ export default function AuthSection({ onAuthSuccess }) {
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
-                  <div className="relative">
-                    <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                    <input
-                      type="text"
-                      required
-                      value={form.verifyValue}
-                      onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
-                      placeholder="Full name"
-                      className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                    />
+                {!activeOtpEnabled && (
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
+                    <div className="relative">
+                      <KeyRound className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type="text"
+                        required
+                        value={form.verifyValue}
+                        onChange={(e) => setForm({ ...form, verifyValue: e.target.value })}
+                        placeholder="Full name"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">{t('newPasswordLabel')}</label>
@@ -645,6 +865,7 @@ export default function AuthSection({ onAuthSuccess }) {
               </>
             )}
 
+            {renderOtpVerification()}
             {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}
 
             {infoMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{infoMsg}</div>}
@@ -722,7 +943,10 @@ export default function AuthSection({ onAuthSuccess }) {
                     type="tel"
                     required
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, phone: e.target.value });
+                      resetOtpState();
+                    }}
                     placeholder="10-digit mobile number"
                     className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                   />
@@ -737,7 +961,10 @@ export default function AuthSection({ onAuthSuccess }) {
                     type="email"
                     required
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, email: e.target.value });
+                      resetOtpState();
+                    }}
                     placeholder="name@example.com"
                     className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                   />
@@ -822,6 +1049,7 @@ export default function AuthSection({ onAuthSuccess }) {
               <span>{t('remember30Days')}</span>
             </label>
 
+            {renderOtpVerification()}
             {!(authMethod === 'email' && firebaseReady) && renderSecurityVerification()}
 
             {infoMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{infoMsg}</div>}

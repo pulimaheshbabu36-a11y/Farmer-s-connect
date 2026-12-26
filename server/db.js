@@ -148,6 +148,8 @@ async function initializeSchemaAndSeed() {
       location_name TEXT,
       latitude DOUBLE PRECISION,
       longitude DOUBLE PRECISION,
+      phone_verified INTEGER NOT NULL DEFAULT 0,
+      email_verified INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
       created_at TEXT NOT NULL
     );
@@ -374,11 +376,26 @@ async function initializeSchemaAndSeed() {
       locked_until TEXT,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS otp_verifications (
+      id ${idCol},
+      channel TEXT NOT NULL CHECK(channel IN ('phone', 'email')),
+      target TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK(purpose IN ('register', 'login', 'reset')),
+      code_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      verified_at TEXT,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe migrations for existing databases
   if (backend.type === 'pg') {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
+    await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified INTEGER NOT NULL DEFAULT 0;`);
+    await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS photos_json TEXT NOT NULL DEFAULT '[]';`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS video_url TEXT;`);
@@ -447,6 +464,12 @@ async function initializeSchemaAndSeed() {
     const userCols = await rawAll(`PRAGMA table_info(users)`);
     if (!userCols.some((c) => c.name === 'firebase_uid')) {
       await rawExec(`ALTER TABLE users ADD COLUMN firebase_uid TEXT;`);
+    }
+    if (!userCols.some((c) => c.name === 'phone_verified')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 0;`);
+    }
+    if (!userCols.some((c) => c.name === 'email_verified')) {
+      await rawExec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;`);
     }
     const prodCols = await rawAll(`PRAGMA table_info(products)`);
     if (!prodCols.some((c) => c.name === 'image_url')) {
