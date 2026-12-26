@@ -16,9 +16,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   Send,
-  Copy,
-  Smartphone,
-  ExternalLink,
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import {
@@ -96,16 +93,6 @@ export default function AuthSection({ onAuthSuccess }) {
     maskedTarget: '',
     cooldown: 0,
   });
-  const [verificationMode, setVerificationMode] = useState('totp'); // 'totp' | 'otp'
-  const [totpSetup, setTotpSetup] = useState({
-    setupToken: '',
-    manualKey: '',
-    otpauthUrl: '',
-    qrDataUrl: '',
-  });
-  const [totpCode, setTotpCode] = useState('');
-  const [totpLoading, setTotpLoading] = useState(false);
-  const [totpRequiredHighlight, setTotpRequiredHighlight] = useState(false);
 
   const activeOtpEnabled =
     authMethod === 'phone' ? Boolean(verifyStatus.smsConfigured) : !firebaseReady && Boolean(verifyStatus.emailOtpConfigured);
@@ -121,43 +108,6 @@ export default function AuthSection({ onAuthSuccess }) {
       maskedTarget: '',
       cooldown: 0,
     });
-  }
-
-  async function loadTotpSetup() {
-    setTotpLoading(true);
-    try {
-      const label =
-        (authMethod === 'phone' ? form.phone.trim() : form.email.trim()) ||
-        form.name.trim() ||
-        role;
-      const data = await apiFetch('/api/auth/totp/setup', {
-        method: 'POST',
-        body: JSON.stringify({ label, role, website: honeypotWebsite }),
-      });
-      setTotpSetup({
-        setupToken: data?.setupToken || '',
-        manualKey: data?.manualKey || '',
-        otpauthUrl: data?.otpauthUrl || '',
-        qrDataUrl: data?.qrDataUrl || '',
-      });
-      setTotpCode('');
-    } catch {
-      // Surface backend errors on submit if setup fetch fails temporarily.
-    } finally {
-      setTotpLoading(false);
-    }
-  }
-
-  async function handleCopyTotpKey() {
-    if (!totpSetup.manualKey) return;
-    const rawKey = totpSetup.manualKey.replace(/\s+/g, '');
-    try {
-      await navigator.clipboard.writeText(rawKey);
-      setInfoMsg(t('copiedKeyMsg'));
-      setError('');
-    } catch {
-      setInfoMsg(totpSetup.manualKey);
-    }
   }
 
   async function loadChallenge() {
@@ -185,16 +135,10 @@ export default function AuthSection({ onAuthSuccess }) {
   useEffect(() => {
     loadChallenge();
     resetOtpState();
-    setTotpCode('');
-    setTotpRequiredHighlight(false);
-    if (mode === 'register') {
-      loadTotpSetup();
-    }
   }, [mode]);
 
   useEffect(() => {
     resetOtpState();
-    setTotpRequiredHighlight(false);
   }, [authMethod]);
 
   useEffect(() => {
@@ -379,25 +323,17 @@ export default function AuthSection({ onAuthSuccess }) {
             challengeToken: challenge.challengeToken,
             challengeAnswer: challengeAnswer.trim(),
             website: honeypotWebsite,
-            verificationMode: verificationMode === 'otp' && activeOtpEnabled ? 'otp' : 'totp',
-            totpCode: verificationMode === 'totp' || !activeOtpEnabled ? totpCode.trim() : undefined,
-            otpCode: verificationMode === 'otp' && activeOtpEnabled ? otpState.code.trim() : undefined,
-            otpVerificationToken:
-              verificationMode === 'otp' && activeOtpEnabled ? otpState.verificationToken : undefined,
+            otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+            otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
           }),
         });
         setInfoMsg(res.message || 'Password updated.');
         setForm((prev) => ({ ...prev, password: '', newPassword: '', confirmPassword: '', verifyValue: '' }));
         setChallengeAnswer('');
-        setTotpCode('');
-        setTotpRequiredHighlight(false);
         resetOtpState();
         setMode('login');
       }
     } catch (err) {
-      if (String(err?.message || '').toLowerCase().includes('authenticator')) {
-        setTotpRequiredHighlight(true);
-      }
       setError(err?.code ? formatFirebaseError(err) : err.message);
       if (!(authMethod === 'email' && firebaseReady)) {
         setChallengeAnswer('');
@@ -424,7 +360,6 @@ export default function AuthSection({ onAuthSuccess }) {
         return;
       }
 
-      const useSmsEmailOtp = verificationMode === 'otp' && activeOtpEnabled;
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         mode === 'register'
@@ -437,11 +372,8 @@ export default function AuthSection({ onAuthSuccess }) {
               challengeToken: challenge.challengeToken,
               challengeAnswer: challengeAnswer.trim(),
               website: honeypotWebsite,
-              verificationMode: useSmsEmailOtp ? 'otp' : 'totp',
-              totpSetupToken: !useSmsEmailOtp ? totpSetup.setupToken : undefined,
-              totpCode: !useSmsEmailOtp ? totpCode.trim() : undefined,
-              otpCode: useSmsEmailOtp ? otpState.code.trim() : undefined,
-              otpVerificationToken: useSmsEmailOtp ? otpState.verificationToken : undefined,
+              otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+              otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
             }
           : {
               phone: authMethod === 'phone' ? form.phone : undefined,
@@ -452,10 +384,8 @@ export default function AuthSection({ onAuthSuccess }) {
               challengeToken: challenge.challengeToken,
               challengeAnswer: challengeAnswer.trim(),
               website: honeypotWebsite,
-              verificationMode: useSmsEmailOtp ? 'otp' : 'totp',
-              totpCode: !useSmsEmailOtp ? totpCode.trim() : undefined,
-              otpCode: useSmsEmailOtp ? otpState.code.trim() : undefined,
-              otpVerificationToken: useSmsEmailOtp ? otpState.verificationToken : undefined,
+              otpCode: activeOtpEnabled ? otpState.code.trim() : undefined,
+              otpVerificationToken: activeOtpEnabled ? otpState.verificationToken : undefined,
             };
       const data = await apiFetch(endpoint, {
         method: 'POST',
@@ -465,9 +395,6 @@ export default function AuthSection({ onAuthSuccess }) {
       applyRememberedPersistence(data.user);
       onAuthSuccess(data.user);
     } catch (err) {
-      if (String(err?.message || '').toLowerCase().includes('authenticator')) {
-        setTotpRequiredHighlight(true);
-      }
       setError(err?.code ? formatFirebaseError(err) : err.message);
       if (!(authMethod === 'email' && firebaseReady)) {
         setChallengeAnswer('');
@@ -480,213 +407,80 @@ export default function AuthSection({ onAuthSuccess }) {
 
   function renderOtpVerification() {
     if (authMethod === 'email' && firebaseReady) return null;
-    const useSmsEmailOtp = verificationMode === 'otp' && activeOtpEnabled;
-
+    if (!activeOtpEnabled) {
+      return (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900">
+          {t('otpGatewayInactiveHint')}
+        </div>
+      );
+    }
     return (
-      <div className="space-y-2">
-        {activeOtpEnabled && (
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-stone-100 p-1 text-[11px] font-bold">
+      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
+            <KeyRound className="h-3.5 w-3.5 text-sky-700" />
+            <span>{t('otpVerificationTitle')} *</span>
+          </span>
+          {otpState.verified ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+              <CheckCircle2 className="h-3 w-3" />
+              {t('otpVerifiedBadge')}
+            </span>
+          ) : (
             <button
               type="button"
-              onClick={() => {
-                setVerificationMode('totp');
-                setError('');
-                setInfoMsg('');
-              }}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 px-2 transition ${
-                !useSmsEmailOtp ? 'bg-white text-emerald-800 shadow-xs' : 'text-stone-600'
-              }`}
+              onClick={handleSendOtp}
+              disabled={otpState.sending || otpState.cooldown > 0}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
             >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span className="truncate">{t('authAppTab')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setVerificationMode('otp');
-                setError('');
-                setInfoMsg('');
-              }}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 px-2 transition ${
-                useSmsEmailOtp ? 'bg-white text-sky-800 shadow-xs' : 'text-stone-600'
-              }`}
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span className="truncate">{t('smsEmailOtpTab')}</span>
-            </button>
-          </div>
-        )}
-
-        {useSmsEmailOtp ? (
-          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
-                <KeyRound className="h-3.5 w-3.5 text-sky-700" />
-                <span>{t('otpVerificationTitle')} *</span>
-              </span>
-              {otpState.verified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3" />
-                  {t('otpVerifiedBadge')}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  disabled={otpState.sending || otpState.cooldown > 0}
-                  className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
-                >
-                  <Send className="h-3 w-3" />
-                  <span>
-                    {otpState.sending
-                      ? t('sendingOtpBtn')
-                      : otpState.cooldown > 0
-                        ? `${t('resendOtpBtn')} (${otpState.cooldown}s)`
-                        : otpState.sent
-                          ? t('resendOtpBtn')
-                          : t('sendOtpBtn')}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                autoComplete="one-time-code"
-                disabled={otpState.verified}
-                value={otpState.code}
-                onChange={(e) =>
-                  setOtpState((prev) => ({
-                    ...prev,
-                    code: e.target.value.replace(/\D/g, '').slice(0, 6),
-                    verified: false,
-                    verificationToken: '',
-                  }))
-                }
-                placeholder={t('otpCodePlaceholder')}
-                className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-sky-600 focus:outline-none disabled:bg-emerald-50 disabled:text-emerald-900"
-                required
-              />
-              {!otpState.verified && (
-                <button
-                  type="button"
-                  onClick={handleVerifyOtp}
-                  disabled={otpState.verifying || otpState.code.length !== 6}
-                  className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
-                >
-                  {otpState.verifying ? t('verifyingOtpBtn') : t('verifyOtpBtn')}
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] font-medium text-sky-900/80">
-              {otpState.sent ? `${t('otpSentToPrefix')} ${otpState.maskedTarget}` : t('otpEnterHint')}
-            </p>
-          </div>
-        ) : mode === 'register' ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
-                <Smartphone className="h-3.5 w-3.5 text-emerald-700" />
-                <span>{t('authAppSetupTitle')} *</span>
-              </span>
-              <button
-                type="button"
-                onClick={loadTotpSetup}
-                disabled={totpLoading}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3 w-3 ${totpLoading ? 'animate-spin' : ''}`} />
-                <span>{t('newKeyBtn')}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-emerald-200 bg-white p-1">
-                {totpSetup.qrDataUrl ? (
-                  <img
-                    src={totpSetup.qrDataUrl}
-                    alt={t('authAppSetupTitle')}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-[11px] font-semibold text-stone-400">...</span>
-                )}
-              </div>
-              <div className="flex-1 min-w-0 w-full space-y-1.5">
-                {totpSetup.manualKey && (
-                  <div className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-emerald-950 break-all">
-                    {totpSetup.manualKey}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleCopyTotpKey}
-                    disabled={!totpSetup.manualKey}
-                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-50"
-                  >
-                    <Copy className="h-3 w-3" />
-                    <span>{t('copyKeyBtn')}</span>
-                  </button>
-                  {totpSetup.otpauthUrl && (
-                    <a
-                      href={totpSetup.otpauthUrl}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      <span>{t('openAuthAppBtn')}</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              autoComplete="one-time-code"
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder={t('authAppCodePlaceholder')}
-              className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-emerald-600 focus:outline-none"
-              required
-            />
-            <p className="text-[11px] font-medium text-emerald-900/80">{t('authAppRegisterHint')}</p>
-          </div>
-        ) : (
-          <div
-            className={`rounded-xl border p-3 space-y-1.5 ${
-              totpRequiredHighlight ? 'border-amber-400 bg-amber-50/80' : 'border-emerald-200 bg-emerald-50/60'
-            }`}
-          >
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
-              <Smartphone className="h-3.5 w-3.5 text-emerald-700" />
+              <Send className="h-3 w-3" />
               <span>
-                {t('authAppLoginLabel')}
-                {totpRequiredHighlight ? ' *' : ''}
+                {otpState.sending
+                  ? t('sendingOtpBtn')
+                  : otpState.cooldown > 0
+                    ? `${t('resendOtpBtn')} (${otpState.cooldown}s)`
+                    : otpState.sent
+                      ? t('resendOtpBtn')
+                      : t('sendOtpBtn')}
               </span>
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              autoComplete="one-time-code"
-              required={totpRequiredHighlight}
-              value={totpCode}
-              onChange={(e) => {
-                setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                setTotpRequiredHighlight(false);
-              }}
-              placeholder={t('authAppCodePlaceholder')}
-              className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-emerald-600 focus:outline-none"
-            />
-            <p className="text-[11px] font-medium text-emerald-900/80">{t('authAppLoginHint')}</p>
-          </div>
-        )}
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            autoComplete="one-time-code"
+            disabled={otpState.verified}
+            value={otpState.code}
+            onChange={(e) =>
+              setOtpState((prev) => ({
+                ...prev,
+                code: e.target.value.replace(/\D/g, '').slice(0, 6),
+                verified: false,
+                verificationToken: '',
+              }))
+            }
+            placeholder={t('otpCodePlaceholder')}
+            className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold tracking-[0.25em] text-stone-900 placeholder:tracking-normal placeholder:font-normal focus:border-sky-600 focus:outline-none disabled:bg-emerald-50 disabled:text-emerald-900"
+            required
+          />
+          {!otpState.verified && (
+            <button
+              type="button"
+              onClick={handleVerifyOtp}
+              disabled={otpState.verifying || otpState.code.length !== 6}
+              className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+            >
+              {otpState.verifying ? t('verifyingOtpBtn') : t('verifyOtpBtn')}
+            </button>
+          )}
+        </div>
+        <p className="text-[11px] font-medium text-sky-900/80">
+          {otpState.sent ? `${t('otpSentToPrefix')} ${otpState.maskedTarget}` : t('otpEnterHint')}
+        </p>
       </div>
     );
   }
@@ -1012,7 +806,7 @@ export default function AuthSection({ onAuthSuccess }) {
                   </div>
                 )}
 
-                {!(verificationMode === 'otp' && activeOtpEnabled) && totpCode.trim().length !== 6 && (
+                {!activeOtpEnabled && (
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">{t('fullName')}</label>
                     <div className="relative">

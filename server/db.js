@@ -150,8 +150,6 @@ async function initializeSchemaAndSeed() {
       longitude DOUBLE PRECISION,
       phone_verified INTEGER NOT NULL DEFAULT 0,
       email_verified INTEGER NOT NULL DEFAULT 0,
-      totp_secret TEXT,
-      totp_enabled INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'suspended')),
       created_at TEXT NOT NULL
     );
@@ -398,8 +396,6 @@ async function initializeSchemaAndSeed() {
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;`);
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified INTEGER NOT NULL DEFAULT 0;`);
     await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0;`);
-    await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT;`);
-    await rawExec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS photos_json TEXT NOT NULL DEFAULT '[]';`);
     await rawExec(`ALTER TABLE products ADD COLUMN IF NOT EXISTS video_url TEXT;`);
@@ -474,12 +470,6 @@ async function initializeSchemaAndSeed() {
     }
     if (!userCols.some((c) => c.name === 'email_verified')) {
       await rawExec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;`);
-    }
-    if (!userCols.some((c) => c.name === 'totp_secret')) {
-      await rawExec(`ALTER TABLE users ADD COLUMN totp_secret TEXT;`);
-    }
-    if (!userCols.some((c) => c.name === 'totp_enabled')) {
-      await rawExec(`ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;`);
     }
     const prodCols = await rawAll(`PRAGMA table_info(products)`);
     if (!prodCols.some((c) => c.name === 'image_url')) {
