@@ -101,6 +101,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'Email Verified',
     phoneVerifiedBadge: 'Phone Verified',
     verifyEmailOtpBtn: 'Verify Email (Free OTP)',
+    gmailForOtpLabel: 'Gmail / Email (for 6-Digit OTP) *',
   },
   te: {
     defaultAnnouncement: "Farmer's Connect కు స్వాగతం — మీ పొలానికి దగ్గరలో ఉన్న ధృవీకరించబడిన ఎరువులు, పురుగుమందులు & క్రిమిసంహారకాలను కనుగొనండి.",
@@ -204,6 +205,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ఇమెయిల్ ధృవీకరించబడింది',
     phoneVerifiedBadge: 'ఫోన్ ధృవీకరించబడింది',
     verifyEmailOtpBtn: 'ఇమెయిల్ ధృవీకరించండి (ఉచిత OTP)',
+    gmailForOtpLabel: 'Gmail / ఇమెయిల్ (6-అంకెల OTP కోసం) *',
   },
   hi: {
     defaultAnnouncement: "Farmer's Connect में आपका स्वागत है — अपने खेत के पास सत्यापित खाद, कीटनाशक और दवाइयाँ खोजें।",
@@ -307,6 +309,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ईमेल सत्यापित',
     phoneVerifiedBadge: 'फ़ोन सत्यापित',
     verifyEmailOtpBtn: 'ईमेल सत्यापित करें (मुफ्त OTP)',
+    gmailForOtpLabel: 'Gmail / ईमेल (6-अंकीय OTP के लिए) *',
   },
   ta: {
     defaultAnnouncement: "Farmer's Connect-க்கு வரவேற்கிறோம் — உங்கள் பண்ணைக்கு அருகிலுள்ள சான்றளிக்கப்பட்ட உரங்கள், பூச்சிக்கொல்லிகளைக் கண்டறியுங்கள்.",
@@ -410,6 +413,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'மின்னஞ்சல் சரிபார்க்கப்பட்டது',
     phoneVerifiedBadge: 'தொலைபேசி சரிபார்க்கப்பட்டது',
     verifyEmailOtpBtn: 'மின்னஞ்சலை சரிபார் (இலவச OTP)',
+    gmailForOtpLabel: 'Gmail / மின்னஞ்சல் (6-இலக்க OTPக்கு) *',
   },
   kn: {
     defaultAnnouncement: "Farmer's Connect ಗೆ ಸ್ವಾಗತ — ನಿಮ್ಮ ಜಮೀನಿನ ಹತ್ತಿರದ ದೃಢೀಕೃತ ರಸಗೊಬ್ಬರಗಳು ಮತ್ತು ಕೀಟನಾಶಕಗಳನ್ನು ಹುಡುಕಿ.",
@@ -513,6 +517,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ಇಮೇಲ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ',
     phoneVerifiedBadge: 'ಫೋನ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ',
     verifyEmailOtpBtn: 'ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ (ಉಚಿತ OTP)',
+    gmailForOtpLabel: 'Gmail / ಇಮೇಲ್ (6-ಅಂಕಿಯ OTP ಗಾಗಿ) *',
   },
   ml: {
     defaultAnnouncement: "Farmer's Connect-ലേക്ക് സ്വാഗതം — അടുത്തുള്ള കടകളിൽ നിന്ന് വളങ്ങളും കീടനാശിനികളും കണ്ടെത്തൂ.",
@@ -616,6 +621,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ഇമെയിൽ സ്ഥിരീകരിച്ചു',
     phoneVerifiedBadge: 'ഫോൺ സ്ഥിരീകരിച്ചു',
     verifyEmailOtpBtn: 'ഇമെയിൽ സ്ഥിരീകരിക്കുക (സൗജന്യ OTP)',
+    gmailForOtpLabel: 'Gmail / ഇമെയിൽ (6-അക്ക OTP-ക്കായി) *',
   },
   mr: {
     defaultAnnouncement: "Farmer's Connect मध्ये स्वागत आहे — तुमच्या शेताजवळील प्रमाणित खते आणि कीटकनाशके शोधा.",
@@ -719,6 +725,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ईमेल पडताळलेले',
     phoneVerifiedBadge: 'फोन पडताळलेले',
     verifyEmailOtpBtn: 'ईमेल पडताळा (मोफत OTP)',
+    gmailForOtpLabel: 'Gmail / ईमेल (6-अंकी OTP साठी) *',
   },
   gu: {
     defaultAnnouncement: "Farmer's Connect માં આપનું સ્વાગત છે — તમારા ખેતર પાસે પ્રમાણિત ખાતર અને જંતુનાશક શોધો.",
@@ -822,6 +829,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ઈમેઈલ ચકાસાયેલ',
     phoneVerifiedBadge: 'ફોન ચકાસાયેલ',
     verifyEmailOtpBtn: 'ઈમેઈલ ચકાસો (મફત OTP)',
+    gmailForOtpLabel: 'Gmail / ઈમેઈલ (6-અંકના OTP માટે) *',
   },
   bn: {
     defaultAnnouncement: "Farmer's Connect-এ স্বাগতম — আপনার জমির কাছাকাছি যাচাইকৃত সার ও কীটনাশক খুঁজুন।",
@@ -925,6 +933,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ইমেইল যাচাইকৃত',
     phoneVerifiedBadge: 'ফোন যাচাইকৃত',
     verifyEmailOtpBtn: 'ইমেইল যাচাই করুন (ফ্রি OTP)',
+    gmailForOtpLabel: 'Gmail / ইমেইল (৬-অঙ্কের OTP-এর জন্য) *',
   },
   pa: {
     defaultAnnouncement: "Farmer's Connect ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ — ਆਪਣੇ ਖੇਤ ਨੇੜੇ ਪ੍ਰਮਾਣਿਤ ਖਾਦਾਂ ਅਤੇ ਕੀਟਨਾਸ਼ਕ ਲੱਭੋ।",
@@ -1028,6 +1037,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ਈਮੇਲ ਤਸਦੀਕਸ਼ੁਦਾ',
     phoneVerifiedBadge: 'ਫ਼ੋਨ ਤਸਦੀਕਸ਼ੁਦਾ',
     verifyEmailOtpBtn: 'ਈਮੇਲ ਤਸਦੀਕ ਕਰੋ (ਮੁਫ਼ਤ OTP)',
+    gmailForOtpLabel: 'Gmail / ਈਮੇਲ (6-ਅੰਕਾਂ ਦੇ OTP ਲਈ) *',
   },
   or: {
     defaultAnnouncement: "Farmer's Connect କୁ ସ୍ୱାଗତ — ଆପଣଙ୍କ ଜମି ନିକଟରେ ପ୍ରମାଣିତ ସାର ଓ କୀଟନାଶକ ଖୋଜନ୍ତୁ।",
@@ -1131,6 +1141,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ଇମେଲ୍ ଯାଞ୍ଚିତ',
     phoneVerifiedBadge: 'ଫୋନ୍ ଯାଞ୍ଚିତ',
     verifyEmailOtpBtn: 'ଇମେଲ୍ ଯାଞ୍ଚ କରନ୍ତୁ (ମାଗଣା OTP)',
+    gmailForOtpLabel: 'Gmail / ଇମେଲ୍ (6-ଅଙ୍କର OTP ପାଇଁ) *',
   },
   as: {
     defaultAnnouncement: "Farmer's Connect-লৈ স্বাগতম — আপোনাৰ খেতিৰ ওচৰৰ অনুমোদিত সাৰ আৰু কীটনাশক বিচাৰক।",
@@ -1234,6 +1245,7 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ইমেইল সত্যাপিত',
     phoneVerifiedBadge: 'ফোন সত্যাপিত',
     verifyEmailOtpBtn: 'ইমেইল সত্যাপন কৰক (বিনামূলীয়া OTP)',
+    gmailForOtpLabel: 'Gmail / ইমেইল (৬-অংকৰ OTP-ৰ বাবে) *',
   },
   ur: {
     defaultAnnouncement: "Farmer's Connect میں خوش آمدید — اپنے کھیت کے قریب تصدیق شدہ کھاد اور کیڑے مار دوائیں تلاش کریں۔",
@@ -1337,5 +1349,6 @@ export const FARMER_UI_TRANSLATIONS = {
     emailVerifiedBadge: 'ای میل تصدیق شدہ',
     phoneVerifiedBadge: 'فون تصدیق شدہ',
     verifyEmailOtpBtn: 'ای میل کی تصدیق کریں (مفت OTP)',
+    gmailForOtpLabel: 'Gmail / ای میل (6 ہندسوں کے OTP کے لیے) *',
   },
 };

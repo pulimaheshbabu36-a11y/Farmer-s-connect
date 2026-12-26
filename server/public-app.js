@@ -772,8 +772,18 @@ export function createPublicApp({ isServerless = false } = {}) {
         }
       }
 
-      const otpChannel = rawPhone ? 'phone' : 'email';
-      const otpTarget = rawPhone ? finalPhone : cleanEmail;
+      const verStatus = await getVerificationStatusAsync();
+      let otpChannel = rawPhone ? 'phone' : 'email';
+      let otpTarget = rawPhone ? finalPhone : cleanEmail;
+      if (rawPhone && !verStatus.smsConfigured && verStatus.emailOtpConfigured) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+          return res.status(400).json({
+            error: 'Please enter your Gmail / email address to receive the 6-digit verification OTP.',
+          });
+        }
+        otpChannel = 'email';
+        otpTarget = cleanEmail;
+      }
       let otpResult;
       try {
         otpResult = await verifyAndConsumeSubmissionOtp({

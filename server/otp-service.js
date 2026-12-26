@@ -1,8 +1,113 @@
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { dbGet, dbRun } from './db.js';
 
 const TWILIO_CHECK_TTL_MS = 60 * 1000;
+const RUNTIME_CACHE_TTL_MS = 10 * 1000;
 let cachedTwilioHealth = { sig: '', ready: false, checkedAt: 0 };
+let cachedRuntimeConfig = { data: null, loadedAt: 0 };
+
+export function invalidateOtpConfigCache() {
+  cachedRuntimeConfig = { data: null, loadedAt: 0 };
+  cachedTwilioHealth = { sig: '', ready: false, checkedAt: 0 };
+}
+
+async function getRuntimeOtpOverrides() {
+  if (cachedRuntimeConfig.data && Date.now() - cachedRuntimeConfig.loadedAt < RUNTIME_CACHE_TTL_MS) {
+    return cachedRuntimeConfig.data;
+  }
+  try {
+    const row = await dbGet(`SELECT value FROM site_settings WHERE key = 'otp_config_json'`);
+    const parsed = row?.value ? JSON.parse(row.value) : {};
+    const safe = parsed && typeof parsed === 'object' ? parsed : {};
+    cachedRuntimeConfig = { data: safe, loadedAt: Date.now() };
+    return safe;
+  } catch {
+    return {};
+  }
+}
+
+function maskSecret(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return '••••';
+  return `${'•'.repeat(Math.min(10, s.length - 4))}${s.slice(-4)}`;
+}
+
+export async function getMaskedOtpSettings() {
+  const db = await getRuntimeOtpOverrides();
+  const sms = await getSmsProviderConfig(db);
+  const email = await getEmailOtpProviderConfig(db);
+  return {
+    smsDisabled: Boolean(db.smsDisabled),
+    emailDisabled: Boolean(db.emailDisabled),
+    fast2smsApiKeyMasked: maskSecret(db.fast2smsApiKey || process.env.FAST2SMS_API_KEY),
+    fast2smsRoute: db.fast2smsRoute || process.env.FAST2SMS_ROUTE || 'otp',
+    msg91AuthKeyMasked: maskSecret(db.msg91AuthKey || process.env.MSG91_AUTH_KEY),
+    msg91TemplateId: db.msg91TemplateId || process.env.MSG91_TEMPLATE_ID || '',
+    twilioAccountSid: db.twilioAccountSid || process.env.TWILIO_ACCOUNT_SID || '',
+    twilioAuthTokenMasked: maskSecret(db.twilioAuthToken || process.env.TWILIO_AUTH_TOKEN),
+    twilioFromNumber: db.twilioFromNumber || process.env.TWILIO_FROM_NUMBER || '',
+    smtpUser: db.smtpUser || process.env.SMTP_USER || '',
+    smtpPassMasked: maskSecret(db.smtpPass || process.env.SMTP_PASS),
+    smtpHost: db.smtpHost || process.env.SMTP_HOST || 'smtp.gmail.com',
+    smtpPort: Number(db.smtpPort || process.env.SMTP_PORT || 465),
+    brevoApiKeyMasked: maskSecret(db.brevoApiKey || process.env.BREVO_API_KEY),
+    brevoFromEmail: db.brevoFromEmail || process.env.BREVO_FROM_EMAIL || '',
+    resendApiKeyMasked: maskSecret(db.resendApiKey || process.env.RESEND_API_KEY),
+    resendFromEmail: db.resendFromEmail || process.env.RESEND_FROM_EMAIL || '',
+    activeSmsProvider: sms?.provider || null,
+    activeEmailProvider: email?.provider || null,
+  };
+}
+
+export async function saveOtpSettings(patch = {}) {
+  const prev = await getRuntimeOtpOverrides();
+  const next = { ...prev };
+
+  const stringFields = [
+    'fast2smsApiKey',
+    'fast2smsRoute',
+    'msg91AuthKey',
+    'msg91TemplateId',
+    'twilioAccountSid',
+    'twilioAuthToken',
+    'twilioFromNumber',
+    'smtpUser',
+    'smtpPass',
+    'smtpHost',
+    'brevoApiKey',
+    'brevoFromEmail',
+    'resendApiKey',
+    'resendFromEmail',
+  ];
+
+  for (const key of stringFields) {
+    if (patch[key] !== undefined) {
+      const val = String(patch[key] || '').trim();
+      // Ignore masked echoes like '••••1234' if unchanged in Admin form
+      if (val && !val.includes('•')) {
+        next[key] = key === 'smtpPass' ? val.replace(/\s+/g, '') : val;
+      } else if (patch[key] === '') {
+        delete next[key];
+      }
+    }
+  }
+  if (patch.smtpPort !== undefined && patch.smtpPort !== '') {
+    const p = Number(patch.smtpPort);
+    if (Number.isFinite(p) && p > 0) next.smtpPort = p;
+  }
+  if (patch.smsDisabled !== undefined) next.smsDisabled = Boolean(patch.smsDisabled);
+  if (patch.emailDisabled !== undefined) next.emailDisabled = Boolean(patch.emailDisabled);
+
+  await dbRun(
+    `INSERT INTO site_settings (key, value) VALUES ('otp_config_json', ?)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [JSON.stringify(next)]
+  );
+  invalidateOtpConfigCache();
+  return getVerificationStatusAsync();
+}
 
 const PURPOSE_LABELS = {
   register: 'Account Registration',
@@ -10,60 +115,78 @@ const PURPOSE_LABELS = {
   reset: 'Password Reset',
 };
 
-export function getSmsProviderConfig() {
-  if (process.env.FAST2SMS_API_KEY) {
+export async function getSmsProviderConfig(overridesArg = null) {
+  const db = overridesArg || (await getRuntimeOtpOverrides());
+  if (db.smsDisabled) return null;
+
+  const fast2smsKey = String(db.fast2smsApiKey || process.env.FAST2SMS_API_KEY || '').trim();
+  if (fast2smsKey) {
     return {
       provider: 'fast2sms',
-      apiKey: process.env.FAST2SMS_API_KEY.trim(),
-      route: (process.env.FAST2SMS_ROUTE || 'otp').trim(),
-      senderId: (process.env.FAST2SMS_SENDER_ID || '').trim(),
-      messageId: (process.env.FAST2SMS_MESSAGE_ID || '').trim(),
+      apiKey: fast2smsKey,
+      route: String(db.fast2smsRoute || process.env.FAST2SMS_ROUTE || 'otp').trim(),
+      senderId: String(process.env.FAST2SMS_SENDER_ID || '').trim(),
+      messageId: String(process.env.FAST2SMS_MESSAGE_ID || '').trim(),
     };
   }
-  if (process.env.MSG91_AUTH_KEY && process.env.MSG91_TEMPLATE_ID) {
+  const msg91Key = String(db.msg91AuthKey || process.env.MSG91_AUTH_KEY || '').trim();
+  const msg91Tpl = String(db.msg91TemplateId || process.env.MSG91_TEMPLATE_ID || '').trim();
+  if (msg91Key && msg91Tpl) {
     return {
       provider: 'msg91',
-      authKey: process.env.MSG91_AUTH_KEY.trim(),
-      templateId: process.env.MSG91_TEMPLATE_ID.trim(),
+      authKey: msg91Key,
+      templateId: msg91Tpl,
     };
   }
-  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
+  const twSid = String(db.twilioAccountSid || process.env.TWILIO_ACCOUNT_SID || '').trim();
+  const twToken = String(db.twilioAuthToken || process.env.TWILIO_AUTH_TOKEN || '').trim();
+  const twFrom = String(db.twilioFromNumber || process.env.TWILIO_FROM_NUMBER || '').trim();
+  if (twSid && twToken && twFrom) {
     return {
       provider: 'twilio',
-      accountSid: process.env.TWILIO_ACCOUNT_SID.trim(),
-      authToken: process.env.TWILIO_AUTH_TOKEN.trim(),
-      fromNumber: process.env.TWILIO_FROM_NUMBER.trim(),
+      accountSid: twSid,
+      authToken: twToken,
+      fromNumber: twFrom,
     };
   }
   return null;
 }
 
-export function getEmailOtpProviderConfig() {
-  if (process.env.RESEND_API_KEY) {
+export async function getEmailOtpProviderConfig(overridesArg = null) {
+  const db = overridesArg || (await getRuntimeOtpOverrides());
+  if (db.emailDisabled) return null;
+
+  const resendKey = String(db.resendApiKey || process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
     return {
       provider: 'resend',
-      apiKey: process.env.RESEND_API_KEY.trim(),
-      fromEmail: (process.env.RESEND_FROM_EMAIL || "Farmer's Connect <onboarding@resend.dev>").trim(),
+      apiKey: resendKey,
+      fromEmail: String(db.resendFromEmail || process.env.RESEND_FROM_EMAIL || "Farmer's Connect <onboarding@resend.dev>").trim(),
     };
   }
-  if (process.env.BREVO_API_KEY) {
+  const brevoKey = String(db.brevoApiKey || process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
     return {
       provider: 'brevo',
-      apiKey: process.env.BREVO_API_KEY.trim(),
-      fromEmail: (process.env.BREVO_FROM_EMAIL || 'noreply@farmersconnectapp.com').trim(),
-      fromName: (process.env.BREVO_FROM_NAME || "Farmer's Connect").trim(),
+      apiKey: brevoKey,
+      fromEmail: String(db.brevoFromEmail || process.env.BREVO_FROM_EMAIL || 'noreply@farmersconnectapp.com').trim(),
+      fromName: String(process.env.BREVO_FROM_NAME || "Farmer's Connect").trim(),
     };
   }
-  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-    const port = Number(process.env.SMTP_PORT || 465);
+  const smtpUser = String(db.smtpUser || process.env.SMTP_USER || '').trim();
+  const rawPass = String(db.smtpPass || process.env.SMTP_PASS || '').trim();
+  const host = String(db.smtpHost || process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const smtpPass = host.toLowerCase().includes('gmail') ? rawPass.replace(/\s+/g, '') : rawPass;
+  if (smtpUser && smtpPass) {
+    const port = Number(db.smtpPort || process.env.SMTP_PORT || 465);
     return {
       provider: 'smtp',
-      host: (process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+      host,
       port: Number.isFinite(port) ? port : 465,
       secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
-      user: process.env.SMTP_USER.trim(),
-      pass: process.env.SMTP_PASS.trim(),
-      fromEmail: (process.env.SMTP_FROM_EMAIL || `Farmer's Connect <${process.env.SMTP_USER.trim()}>`).trim(),
+      user: smtpUser,
+      pass: smtpPass,
+      fromEmail: String(process.env.SMTP_FROM_EMAIL || `Farmer's Connect <${smtpUser}>`).trim(),
     };
   }
   return null;
@@ -76,19 +199,6 @@ export function isFirebaseAuthConfigured() {
       (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID) &&
       (process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID)
   );
-}
-
-export function getVerificationStatus() {
-  const sms = getSmsProviderConfig();
-  const email = getEmailOtpProviderConfig();
-  return {
-    smsConfigured: Boolean(sms),
-    smsProvider: sms?.provider || null,
-    emailOtpConfigured: Boolean(email),
-    emailOtpProvider: email?.provider || null,
-    firebaseEnabled: isFirebaseAuthConfigured(),
-    securityCodeEnabled: true,
-  };
 }
 
 async function isTwilioAccountReady(cfg) {
@@ -121,8 +231,9 @@ async function isTwilioAccountReady(cfg) {
 }
 
 export async function getVerificationStatusAsync() {
-  const sms = getSmsProviderConfig();
-  const email = getEmailOtpProviderConfig();
+  const db = await getRuntimeOtpOverrides();
+  const sms = await getSmsProviderConfig(db);
+  const email = await getEmailOtpProviderConfig(db);
   let smsConfigured = Boolean(sms);
   let smsProvider = sms?.provider || null;
 
@@ -168,7 +279,7 @@ function toE164Phone(phone) {
  * Sends a 6-digit SMS OTP using Fast2SMS, MSG91, or Twilio.
  */
 export async function sendMobileOtp({ phone, code, purpose }) {
-  const cfg = getSmsProviderConfig();
+  const cfg = await getSmsProviderConfig();
   if (!cfg) {
     const err = new Error(
       'Mobile SMS OTP gateway is not configured on the server. Add FAST2SMS_API_KEY, MSG91_AUTH_KEY + MSG91_TEMPLATE_ID, or valid Twilio credentials.'
@@ -276,7 +387,7 @@ export async function sendMobileOtp({ phone, code, purpose }) {
  * Sends a 6-digit Email OTP using Resend, Brevo, or SMTP (e.g. Gmail App Password).
  */
 export async function sendEmailOtp({ email, code, purpose }) {
-  const cfg = getEmailOtpProviderConfig();
+  const cfg = await getEmailOtpProviderConfig();
   if (!cfg) {
     const err = new Error(
       'Email OTP gateway is not configured on the server. Add BREVO_API_KEY, RESEND_API_KEY, or Gmail SMTP_USER & SMTP_PASS in hosting environment variables.'

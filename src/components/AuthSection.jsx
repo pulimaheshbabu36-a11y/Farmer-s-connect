@@ -94,8 +94,16 @@ export default function AuthSection({ onAuthSuccess }) {
     cooldown: 0,
   });
 
+  const registerUsesEmailOtpOnPhoneTab =
+    mode === 'register' &&
+    authMethod === 'phone' &&
+    !verifyStatus.smsConfigured &&
+    Boolean(verifyStatus.emailOtpConfigured);
+  const effectiveOtpChannel = registerUsesEmailOtpOnPhoneTab ? 'email' : authMethod;
   const activeOtpEnabled =
-    authMethod === 'phone' ? Boolean(verifyStatus.smsConfigured) : !firebaseReady && Boolean(verifyStatus.emailOtpConfigured);
+    effectiveOtpChannel === 'phone'
+      ? Boolean(verifyStatus.smsConfigured)
+      : !firebaseReady && Boolean(verifyStatus.emailOtpConfigured);
 
   function resetOtpState() {
     setOtpState({
@@ -234,9 +242,13 @@ export default function AuthSection({ onAuthSuccess }) {
   async function handleSendOtp() {
     setError('');
     setInfoMsg('');
-    const target = authMethod === 'phone' ? form.phone.trim() : form.email.trim();
+    const target = effectiveOtpChannel === 'phone' ? form.phone.trim() : form.email.trim();
     if (!target) {
-      setError(authMethod === 'phone' ? 'Enter your 10-digit mobile number first.' : 'Enter your email address first.');
+      setError(
+        effectiveOtpChannel === 'phone'
+          ? 'Enter your 10-digit mobile number first.'
+          : 'Enter your Gmail / email address first.'
+      );
       return;
     }
     setOtpState((prev) => ({ ...prev, sending: true }));
@@ -244,7 +256,7 @@ export default function AuthSection({ onAuthSuccess }) {
       const res = await apiFetch('/api/auth/otp/send', {
         method: 'POST',
         body: JSON.stringify({
-          channel: authMethod,
+          channel: effectiveOtpChannel,
           target,
           purpose: mode === 'forgot' ? 'reset' : mode,
           role,
@@ -272,7 +284,7 @@ export default function AuthSection({ onAuthSuccess }) {
   async function handleVerifyOtp() {
     setError('');
     setInfoMsg('');
-    const target = authMethod === 'phone' ? form.phone.trim() : form.email.trim();
+    const target = effectiveOtpChannel === 'phone' ? form.phone.trim() : form.email.trim();
     if (!/^\d{6}$/.test(otpState.code.trim())) {
       setError('Enter the 6-digit OTP first.');
       return;
@@ -282,7 +294,7 @@ export default function AuthSection({ onAuthSuccess }) {
       const res = await apiFetch('/api/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({
-          channel: authMethod,
+          channel: effectiveOtpChannel,
           target,
           purpose: mode === 'forgot' ? 'reset' : mode,
           code: otpState.code.trim(),
@@ -947,23 +959,44 @@ export default function AuthSection({ onAuthSuccess }) {
             )}
 
             {authMethod === 'phone' ? (
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileNumber')}</label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
-                  <input
-                    type="tel"
-                    required
-                    value={form.phone}
-                    onChange={(e) => {
-                      setForm({ ...form, phone: e.target.value });
-                      resetOtpState();
-                    }}
-                    placeholder="10-digit mobile number"
-                    className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
-                  />
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{t('mobileNumber')}</label>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                    <input
+                      type="tel"
+                      required
+                      value={form.phone}
+                      onChange={(e) => {
+                        setForm({ ...form, phone: e.target.value });
+                        resetOtpState();
+                      }}
+                      placeholder="10-digit mobile number"
+                      className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
+                {registerUsesEmailOtpOnPhoneTab && (
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">{t('gmailForOtpLabel')}</label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
+                      <input
+                        type="email"
+                        required
+                        value={form.email}
+                        onChange={(e) => {
+                          setForm({ ...form, email: e.target.value });
+                          resetOtpState();
+                        }}
+                        placeholder="name@gmail.com"
+                        className="w-full rounded-xl border border-stone-300 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">{t('emailAddress')}</label>

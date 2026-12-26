@@ -63,6 +63,24 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   const [editingShop, setEditingShop] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
+  const [otpConfig, setOtpConfig] = useState({
+    smtpUser: '',
+    smtpPass: '',
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: 465,
+    brevoApiKey: '',
+    resendApiKey: '',
+    fast2smsApiKey: '',
+    msg91AuthKey: '',
+    msg91TemplateId: '',
+    twilioAccountSid: '',
+    twilioAuthToken: '',
+    twilioFromNumber: '',
+    smsDisabled: false,
+    emailDisabled: false,
+  });
+  const [otpTestTarget, setOtpTestTarget] = useState({ channel: 'email', target: '' });
+  const [otpSaving, setOtpSaving] = useState(false);
 
   useBackHandler(Boolean(editingShop), () => setEditingShop(null));
   useBackHandler(Boolean(editingProduct), () => setEditingProduct(null));
@@ -131,7 +149,7 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
   async function refreshAll() {
     setLoading(true);
     try {
-      const [ov, sh, pr, us, inq, fb, cat, yd, eq] = await Promise.all([
+      const [ov, sh, pr, us, inq, fb, cat, yd, eq, otpData] = await Promise.all([
         adminApi('/overview'),
         adminApi('/shops'),
         adminApi('/products'),
@@ -141,9 +159,29 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
         adminApi('/catalog'),
         adminApi('/yields').catch(() => ({ yields: [], offers: [] })),
         adminApi('/equipment').catch(() => ({ items: [], inquiries: [] })),
+        adminApi('/otp-settings').catch(() => null),
       ]);
       setOverview(ov);
       setAnnouncement(ov.settings?.announcement || '');
+      if (otpData?.settings) {
+        setOtpConfig((prev) => ({
+          ...prev,
+          smtpUser: otpData.settings.smtpUser || '',
+          smtpPass: otpData.settings.smtpPassMasked || '',
+          smtpHost: otpData.settings.smtpHost || 'smtp.gmail.com',
+          smtpPort: otpData.settings.smtpPort || 465,
+          brevoApiKey: otpData.settings.brevoApiKeyMasked || '',
+          resendApiKey: otpData.settings.resendApiKeyMasked || '',
+          fast2smsApiKey: otpData.settings.fast2smsApiKeyMasked || '',
+          msg91AuthKey: otpData.settings.msg91AuthKeyMasked || '',
+          msg91TemplateId: otpData.settings.msg91TemplateId || '',
+          twilioAccountSid: otpData.settings.twilioAccountSid || '',
+          twilioAuthToken: otpData.settings.twilioAuthTokenMasked || '',
+          twilioFromNumber: otpData.settings.twilioFromNumber || '',
+          smsDisabled: Boolean(otpData.settings.smsDisabled),
+          emailDisabled: Boolean(otpData.settings.emailDisabled),
+        }));
+      }
       setShops(sh.shops || []);
       setProducts(pr.products || []);
       setUsers(us.users || []);
@@ -184,6 +222,45 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
     flash('Website announcement updated.');
     await refreshAll();
     onSiteSettingsChanged?.();
+  }
+
+  async function saveOtpGatewaySettings(e) {
+    e.preventDefault();
+    setOtpSaving(true);
+    try {
+      const res = await adminApi('/otp-settings', {
+        method: 'PUT',
+        body: JSON.stringify(otpConfig),
+      });
+      const v = res.verificationStatus || {};
+      flash(
+        `OTP settings saved! Email OTP: ${v.emailOtpConfigured ? v.emailOtpProvider : 'off'} • SMS OTP: ${v.smsConfigured ? v.smsProvider : 'off'}`
+      );
+      await refreshAll();
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setOtpSaving(false);
+    }
+  }
+
+  async function handleTestOtpSend() {
+    if (!otpTestTarget.target.trim()) {
+      flash('Enter a test Gmail/email or mobile number first.');
+      return;
+    }
+    setOtpSaving(true);
+    try {
+      const res = await adminApi('/otp-settings/test', {
+        method: 'POST',
+        body: JSON.stringify(otpTestTarget),
+      });
+      flash(res.message || 'Test OTP sent!');
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setOtpSaving(false);
+    }
   }
 
   async function updateShop(id, body) {
@@ -588,33 +665,167 @@ export default function AdminDashboard({ adminToken, adminUser, onLogout, onSite
             </div>
           )}
 
-          <div className="rounded-2xl border border-stone-200 bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="font-extrabold text-stone-900">Account Verification &amp; OTP Gateways</div>
-            <div className="flex flex-wrap gap-2">
-              <span
-                className={`rounded-full px-3 py-1 font-bold ${
-                  overview?.verificationStatus?.emailOtpConfigured
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-stone-100 text-stone-600'
-                }`}
-              >
-                Email OTP ({overview?.verificationStatus?.emailOtpProvider || 'Add SMTP_USER + SMTP_PASS / BREVO_API_KEY'}):{' '}
-                {overview?.verificationStatus?.emailOtpConfigured ? 'Active' : 'Inactive'}
-              </span>
-              <span
-                className={`rounded-full px-3 py-1 font-bold ${
-                  overview?.verificationStatus?.smsConfigured
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-stone-100 text-stone-600'
-                }`}
-              >
-                SMS OTP ({overview?.verificationStatus?.smsProvider || 'Add FAST2SMS_API_KEY / valid Twilio'}):{' '}
-                {overview?.verificationStatus?.smsConfigured ? 'Active' : 'Inactive'}
-              </span>
-              <span className="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800">
-                4-Digit Security Code &amp; Admin Gate: Active
-              </span>
+          <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-extrabold text-stone-900">Live Mobile &amp; Gmail OTP Setup (No Vercel Redeploy Needed)</h3>
+                <p className="text-xs text-stone-500">
+                  Add a free Gmail App Password for instant 6-digit Gmail OTP, or add Fast2SMS / MSG91 / Twilio for Mobile SMS OTP.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span
+                  className={`rounded-full px-3 py-1 font-bold ${
+                    overview?.verificationStatus?.emailOtpConfigured
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
+                  Gmail / Email OTP: {overview?.verificationStatus?.emailOtpConfigured ? overview.verificationStatus.emailOtpProvider : 'Off'}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 font-bold ${
+                    overview?.verificationStatus?.smsConfigured
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
+                  Mobile SMS OTP: {overview?.verificationStatus?.smsConfigured ? overview.verificationStatus.smsProvider : 'Off'}
+                </span>
+              </div>
             </div>
+
+            <form onSubmit={saveOtpGatewaySettings} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-emerald-950">Free Gmail / Email 6-Digit OTP</span>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-600">
+                    <input
+                      type="checkbox"
+                      checked={!otpConfig.emailDisabled}
+                      onChange={(e) => setOtpConfig((p) => ({ ...p, emailDisabled: !e.target.checked }))}
+                    />
+                    Enabled
+                  </label>
+                </div>
+                <input
+                  value={otpConfig.smtpUser}
+                  onChange={(e) => setOtpConfig((p) => ({ ...p, smtpUser: e.target.value }))}
+                  placeholder="Gmail address (e.g. yourname@gmail.com)"
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                />
+                <input
+                  type="password"
+                  value={otpConfig.smtpPass}
+                  onChange={(e) => setOtpConfig((p) => ({ ...p, smtpPass: e.target.value }))}
+                  placeholder="16-char Google App Password (myaccount.google.com/apppasswords)"
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={otpConfig.brevoApiKey}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, brevoApiKey: e.target.value }))}
+                    placeholder="Or Brevo API Key (optional)"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={otpConfig.resendApiKey}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, resendApiKey: e.target.value }))}
+                    placeholder="Or Resend API Key (optional)"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-sky-950">Mobile SMS 6-Digit OTP</span>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-600">
+                    <input
+                      type="checkbox"
+                      checked={!otpConfig.smsDisabled}
+                      onChange={(e) => setOtpConfig((p) => ({ ...p, smsDisabled: !e.target.checked }))}
+                    />
+                    Enabled
+                  </label>
+                </div>
+                <input
+                  value={otpConfig.fast2smsApiKey}
+                  onChange={(e) => setOtpConfig((p) => ({ ...p, fast2smsApiKey: e.target.value }))}
+                  placeholder="Fast2SMS API Key (Indian SMS)"
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={otpConfig.msg91AuthKey}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, msg91AuthKey: e.target.value }))}
+                    placeholder="Or MSG91 Auth Key"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={otpConfig.msg91TemplateId}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, msg91TemplateId: e.target.value }))}
+                    placeholder="MSG91 Template ID"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    value={otpConfig.twilioAccountSid}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, twilioAccountSid: e.target.value }))}
+                    placeholder="Twilio SID"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={otpConfig.twilioAuthToken}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, twilioAuthToken: e.target.value }))}
+                    placeholder="Twilio Token"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    value={otpConfig.twilioFromNumber}
+                    onChange={(e) => setOtpConfig((p) => ({ ...p, twilioFromNumber: e.target.value }))}
+                    placeholder="Twilio From #"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={otpSaving}
+                  className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {otpSaving ? 'Saving...' : 'Save & Activate OTP Settings'}
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={otpTestTarget.channel}
+                    onChange={(e) => setOtpTestTarget((p) => ({ ...p, channel: e.target.value }))}
+                    className="rounded-xl border border-stone-300 px-2.5 py-2 text-xs font-bold"
+                  >
+                    <option value="email">Test Email / Gmail</option>
+                    <option value="phone">Test Mobile SMS</option>
+                  </select>
+                  <input
+                    value={otpTestTarget.target}
+                    onChange={(e) => setOtpTestTarget((p) => ({ ...p, target: e.target.value }))}
+                    placeholder={otpTestTarget.channel === 'email' ? 'test@gmail.com' : '10-digit mobile'}
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={otpSaving}
+                    onClick={handleTestOtpSend}
+                    className="rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                  >
+                    Send Test OTP
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

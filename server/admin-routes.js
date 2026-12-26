@@ -1,9 +1,16 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { dbAll, dbGet, dbInsert, dbRun, logActivity } from './db.js';
 import { signToken, verifyToken, extractBearer } from './auth.js';
 import { checkAdminCode, checkAdminCredentials } from './admin-config.js';
 import { saveMediaFromDataUrl } from './image-store.js';
-import { getVerificationStatusAsync } from './otp-service.js';
+import {
+  getVerificationStatusAsync,
+  getMaskedOtpSettings,
+  saveOtpSettings,
+  sendEmailOtp,
+  sendMobileOtp,
+} from './otp-service.js';
 import {
   bumpAppUpdatedAt,
   createNotification,
@@ -238,6 +245,51 @@ export function createAdminRouter() {
         await logActivity('admin', 'Administrator', 'announcement_updated', 'Updated public website announcement banner.');
       }
       res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const [settings, verificationStatus] = await Promise.all([
+        getMaskedOtpSettings(),
+        getVerificationStatusAsync(),
+      ]);
+      res.json({ settings, verificationStatus });
+    })
+  );
+
+  router.put(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const verificationStatus = await saveOtpSettings(req.body || {});
+      const settings = await getMaskedOtpSettings();
+      await logActivity('admin', 'Administrator', 'otp_settings_updated', `Updated OTP gateways (SMS=${verificationStatus.smsProvider || 'off'}, Email=${verificationStatus.emailOtpProvider || 'off'})`);
+      res.json({ ok: true, settings, verificationStatus });
+    })
+  );
+
+  router.post(
+    '/otp-settings/test',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { channel, target } = req.body || {};
+      const cleanTarget = String(target || '').trim();
+      if (!['email', 'phone'].includes(channel) || !cleanTarget) {
+        return res.status(400).json({ error: 'Choose email or phone and enter a destination to test.' });
+      }
+      const testCode = String(crypto.randomInt(100000, 1000000));
+      try {
+        const result =
+          channel === 'email'
+            ? await sendEmailOtp({ email: cleanTarget.toLowerCase(), code: testCode, purpose: 'register' })
+            : await sendMobileOtp({ phone: cleanTarget, code: testCode, purpose: 'register' });
+        res.json({ ok: true, provider: result.provider, message: `Test 6-digit OTP sent via ${result.provider}!` });
+      } catch (err) {
+        res.status(err.status || 502).json({ error: err.message });
+      }
     })
   );
 
@@ -616,6 +668,51 @@ export function createAdminRouter() {
   );
 
   router.get(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const [settings, verificationStatus] = await Promise.all([
+        getMaskedOtpSettings(),
+        getVerificationStatusAsync(),
+      ]);
+      res.json({ settings, verificationStatus });
+    })
+  );
+
+  router.put(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const verificationStatus = await saveOtpSettings(req.body || {});
+      const settings = await getMaskedOtpSettings();
+      await logActivity('admin', 'Administrator', 'otp_settings_updated', `Updated OTP gateways (SMS=${verificationStatus.smsProvider || 'off'}, Email=${verificationStatus.emailOtpProvider || 'off'})`);
+      res.json({ ok: true, settings, verificationStatus });
+    })
+  );
+
+  router.post(
+    '/otp-settings/test',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { channel, target } = req.body || {};
+      const cleanTarget = String(target || '').trim();
+      if (!['email', 'phone'].includes(channel) || !cleanTarget) {
+        return res.status(400).json({ error: 'Choose email or phone and enter a destination to test.' });
+      }
+      const testCode = String(crypto.randomInt(100000, 1000000));
+      try {
+        const result =
+          channel === 'email'
+            ? await sendEmailOtp({ email: cleanTarget.toLowerCase(), code: testCode, purpose: 'register' })
+            : await sendMobileOtp({ phone: cleanTarget, code: testCode, purpose: 'register' });
+        res.json({ ok: true, provider: result.provider, message: `Test 6-digit OTP sent via ${result.provider}!` });
+      } catch (err) {
+        res.status(err.status || 502).json({ error: err.message });
+      }
+    })
+  );
+
+  router.get(
     '/inquiries',
     requireAdmin,
     wrap(async (_req, res) => {
@@ -917,6 +1014,51 @@ export function createAdminRouter() {
   );
 
   router.get(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const [settings, verificationStatus] = await Promise.all([
+        getMaskedOtpSettings(),
+        getVerificationStatusAsync(),
+      ]);
+      res.json({ settings, verificationStatus });
+    })
+  );
+
+  router.put(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const verificationStatus = await saveOtpSettings(req.body || {});
+      const settings = await getMaskedOtpSettings();
+      await logActivity('admin', 'Administrator', 'otp_settings_updated', `Updated OTP gateways (SMS=${verificationStatus.smsProvider || 'off'}, Email=${verificationStatus.emailOtpProvider || 'off'})`);
+      res.json({ ok: true, settings, verificationStatus });
+    })
+  );
+
+  router.post(
+    '/otp-settings/test',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { channel, target } = req.body || {};
+      const cleanTarget = String(target || '').trim();
+      if (!['email', 'phone'].includes(channel) || !cleanTarget) {
+        return res.status(400).json({ error: 'Choose email or phone and enter a destination to test.' });
+      }
+      const testCode = String(crypto.randomInt(100000, 1000000));
+      try {
+        const result =
+          channel === 'email'
+            ? await sendEmailOtp({ email: cleanTarget.toLowerCase(), code: testCode, purpose: 'register' })
+            : await sendMobileOtp({ phone: cleanTarget, code: testCode, purpose: 'register' });
+        res.json({ ok: true, provider: result.provider, message: `Test 6-digit OTP sent via ${result.provider}!` });
+      } catch (err) {
+        res.status(err.status || 502).json({ error: err.message });
+      }
+    })
+  );
+
+  router.get(
     '/catalog',
     requireAdmin,
     wrap(async (_req, res) => {
@@ -970,6 +1112,51 @@ export function createAdminRouter() {
     wrap(async (req, res) => {
       await dbRun(`DELETE FROM barcode_catalog WHERE barcode = ?`, [String(req.params.barcode)]);
       res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (_req, res) => {
+      const [settings, verificationStatus] = await Promise.all([
+        getMaskedOtpSettings(),
+        getVerificationStatusAsync(),
+      ]);
+      res.json({ settings, verificationStatus });
+    })
+  );
+
+  router.put(
+    '/otp-settings',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const verificationStatus = await saveOtpSettings(req.body || {});
+      const settings = await getMaskedOtpSettings();
+      await logActivity('admin', 'Administrator', 'otp_settings_updated', `Updated OTP gateways (SMS=${verificationStatus.smsProvider || 'off'}, Email=${verificationStatus.emailOtpProvider || 'off'})`);
+      res.json({ ok: true, settings, verificationStatus });
+    })
+  );
+
+  router.post(
+    '/otp-settings/test',
+    requireAdmin,
+    wrap(async (req, res) => {
+      const { channel, target } = req.body || {};
+      const cleanTarget = String(target || '').trim();
+      if (!['email', 'phone'].includes(channel) || !cleanTarget) {
+        return res.status(400).json({ error: 'Choose email or phone and enter a destination to test.' });
+      }
+      const testCode = String(crypto.randomInt(100000, 1000000));
+      try {
+        const result =
+          channel === 'email'
+            ? await sendEmailOtp({ email: cleanTarget.toLowerCase(), code: testCode, purpose: 'register' })
+            : await sendMobileOtp({ phone: cleanTarget, code: testCode, purpose: 'register' });
+        res.json({ ok: true, provider: result.provider, message: `Test 6-digit OTP sent via ${result.provider}!` });
+      } catch (err) {
+        res.status(err.status || 502).json({ error: err.message });
+      }
     })
   );
 
